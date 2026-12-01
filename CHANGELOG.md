@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.21.4 - 2026-12-01
+
+- Allow an empty localized Post or Page collection path to disable that list for the selected language.
+- Preserve Core fallback paths for legacy locale mappings that omit a collection key.
+- Omit disabled localized collection URLs from sitemaps, hreflang metadata, and language switchers.
+
 ## 1.21.3 - 2026-11-11
 
 - Process Category translation saves before dashboard layout output and redirect back to the validated Category list URL.

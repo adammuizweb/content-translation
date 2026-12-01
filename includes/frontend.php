@@ -617,6 +617,7 @@ add_filter('sitemap_content_list_entries', function ($entries, $pdo, $domain) {
     foreach (['posts' => 'is_posts_list_enabled', 'pages' => 'is_pages_list_enabled'] as $type => $enabledFunction) {
         if (!function_exists($enabledFunction) || !$enabledFunction($pdo)) continue;
         foreach ($locales as $locale) {
+            if (ct_collection_route_path($pdo, $type, $locale) === '') continue;
             $loc = rtrim((string)$domain, '/') . ct_collection_url($pdo, $type, $locale);
             if (isset($seen[$loc])) continue;
             $seen[$loc] = true;
@@ -864,6 +865,7 @@ add_action('jy_head', function () {
     if ($collection !== null) {
         $base = ct_base_url();
         foreach (ct_content_locales($pdo) as $locale) {
+            if (ct_collection_route_path($pdo, (string)$collection['type'], $locale) === '') continue;
             $href = $base . ct_collection_url($pdo, (string)$collection['type'], $locale, (int)$collection['page'], (string)$collection['query']);
             echo '<link rel="alternate" hreflang="' . htmlspecialchars($locale, ENT_QUOTES) . '" href="' . htmlspecialchars($href, ENT_QUOTES) . '">' . "\n";
         }
@@ -1034,9 +1036,11 @@ if (!function_exists('ct_switcher_html')) {
         if (!is_array($current) && $collection !== null) {
             $items = [];
             foreach (ct_content_locales($pdo) as $locale) {
+                $url = ct_collection_url($pdo, (string)$collection['type'], $locale, (int)$collection['page'], (string)$collection['query']);
+                if ($url === '') continue;
                 $items[] = [
                     'locale' => $locale,
-                    'url' => ct_collection_url($pdo, (string)$collection['type'], $locale, (int)$collection['page'], (string)$collection['query']),
+                    'url' => $url,
                     'active' => $currentLocale === $locale,
                 ];
             }

@@ -416,8 +416,9 @@ if (!function_exists('ct_ensure_schema')) {
             $row = $stored[$locale] ?? null;
             if (!is_array($row)) continue;
             foreach (['posts', 'pages'] as $type) {
-                $path = trim((string)($row[$type] ?? ''), '/');
-                if ($path !== '' && preg_match('/^[a-z0-9_\/-]+$/', $path)) $paths[$locale][$type] = $path;
+                if (!array_key_exists($type, $row)) continue;
+                $path = trim((string)$row[$type], '/');
+                if ($path === '' || preg_match('/^[a-z0-9_\/-]+$/', $path)) $paths[$locale][$type] = $path;
             }
         }
         return $paths;
@@ -433,11 +434,15 @@ if (!function_exists('ct_ensure_schema')) {
     function ct_collection_route_path(PDO $pdo, string $type, string $locale): string {
         $source = ct_collection_source_path($pdo, $type);
         if ($locale === content_default_locale()) return $source;
-        return (string)(ct_collection_route_paths($pdo)[$locale][$type] ?? $source);
+        $paths = ct_collection_route_paths($pdo);
+        return array_key_exists($locale, $paths) && array_key_exists($type, $paths[$locale])
+            ? (string)$paths[$locale][$type]
+            : $source;
     }
 
     function ct_collection_url(PDO $pdo, string $type, string $locale, int $page = 1, string $query = ''): string {
         $path = ct_collection_route_path($pdo, $type, $locale);
+        if ($path === '') return '';
         $prefix = $locale === content_default_locale() ? '' : '/' . rawurlencode($locale);
         $url = $prefix . ($path === '' ? '/' : '/' . $path . '/');
         if ($page > 1) $url .= 'p/' . $page . '/';

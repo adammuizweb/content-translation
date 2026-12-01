@@ -47,6 +47,12 @@ $check(ct_collection_url($pdo, 'posts', 'en') === '/article/'
     'collection URLs preserve locale, pagination, and search state');
 $check(ct_collection_url($pdo, 'pages', 'de') === '/de/seiten/',
     'Page list paths can differ independently by locale');
+$GLOBALS['settings']['content_translation_collection_paths'] = '{"id":{"posts":"artikel","pages":""},"de":{"posts":"","pages":""}}';
+$check(ct_collection_route_path($pdo, 'pages', 'id') === ''
+    && ct_collection_route_path($pdo, 'posts', 'de') === ''
+    && ct_collection_url($pdo, 'pages', 'id') === '',
+    'Empty localized collection paths disable only the selected language list');
+$GLOBALS['settings']['content_translation_collection_paths'] = '{"id":{"posts":"artikel","pages":"halaman"},"de":{"posts":"artikel","pages":"seiten"}}';
 $check(str_contains($frontend, "add_filter('posts_list_path'")
     && str_contains($frontend, "add_filter('pages_list_path'")
     && str_contains($frontend, 'ct_collection_request_context')
@@ -63,6 +69,8 @@ $check(str_contains($admin, "add_action('site_settings_after_collection_paths'")
     && str_contains($admin, 'data-unsaved-guard-ignore')
     && str_contains($admin, 'ct_collection_paths[')
     && str_contains($admin, 'content_translation_collection_paths')
+    && str_contains($admin, 'Leave empty to disable the pages list page.')
+    && str_contains($admin, 'Leave empty to disable the posts list page.')
     && !str_contains($admin, '<fieldset style="border:0;padding:0')
     && str_contains($admin, 'Post and Page list paths must be different in each language.'),
     'Site Settings places one scalable locale selector below the Core collection paths and saves every locale');

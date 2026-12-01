@@ -714,13 +714,14 @@ add_filter('site_settings_validation_errors', function ($errors, $pdo, $input, $
                 continue;
             }
             $path = trim($value, '/');
-            if ($path === '' || !preg_match('/^[a-z0-9_\/-]+$/', $path)) {
+            if ($path !== '' && !preg_match('/^[a-z0-9_\/-]+$/', $path)) {
                 $errors[] = __('Collection paths may only contain lowercase letters, numbers, slashes, underscores, and hyphens.');
                 continue;
             }
             $paths[$type] = $path;
         }
-        if (isset($paths['posts'], $paths['pages']) && $paths['posts'] === $paths['pages']) {
+        if (($paths['posts'] ?? '') !== '' && ($paths['pages'] ?? '') !== ''
+            && isset($paths['posts'], $paths['pages']) && $paths['posts'] === $paths['pages']) {
             $errors[] = __('Post and Page list paths must be different in each language.');
         }
     }
@@ -1013,8 +1014,8 @@ add_action('site_settings_after_collection_paths', function ($pdo, $input = []) 
         $safeLocale = preg_replace('/[^a-zA-Z0-9_-]/', '-', $locale);
         echo '<fieldset class="ct-collection-paths__pane" data-ct-collection-locale="' . htmlspecialchars($locale, ENT_QUOTES) . '">';
         echo '<legend class="sr-only">' . htmlspecialchars(strtoupper($locale), ENT_QUOTES) . '</legend>';
-        echo '<label for="ct-collection-posts-' . htmlspecialchars($safeLocale, ENT_QUOTES) . '">' . htmlspecialchars(__('Post list path'), ENT_QUOTES) . '<input class="inp inp-w100" id="ct-collection-posts-' . htmlspecialchars($safeLocale, ENT_QUOTES) . '" name="ct_collection_paths[' . htmlspecialchars($locale, ENT_QUOTES) . '][posts]" value="' . htmlspecialchars($postPath, ENT_QUOTES) . '"></label>';
-        echo '<label for="ct-collection-pages-' . htmlspecialchars($safeLocale, ENT_QUOTES) . '">' . htmlspecialchars(__('Page list path'), ENT_QUOTES) . '<input class="inp inp-w100" id="ct-collection-pages-' . htmlspecialchars($safeLocale, ENT_QUOTES) . '" name="ct_collection_paths[' . htmlspecialchars($locale, ENT_QUOTES) . '][pages]" value="' . htmlspecialchars($pagePath, ENT_QUOTES) . '"></label>';
+        echo '<label for="ct-collection-posts-' . htmlspecialchars($safeLocale, ENT_QUOTES) . '">' . htmlspecialchars(__('Post list path'), ENT_QUOTES) . '<input class="inp inp-w100" id="ct-collection-posts-' . htmlspecialchars($safeLocale, ENT_QUOTES) . '" name="ct_collection_paths[' . htmlspecialchars($locale, ENT_QUOTES) . '][posts]" value="' . htmlspecialchars($postPath, ENT_QUOTES) . '"><span class="field-note">' . htmlspecialchars(__('Leave empty to disable the posts list page.'), ENT_QUOTES) . '</span></label>';
+        echo '<label for="ct-collection-pages-' . htmlspecialchars($safeLocale, ENT_QUOTES) . '">' . htmlspecialchars(__('Page list path'), ENT_QUOTES) . '<input class="inp inp-w100" id="ct-collection-pages-' . htmlspecialchars($safeLocale, ENT_QUOTES) . '" name="ct_collection_paths[' . htmlspecialchars($locale, ENT_QUOTES) . '][pages]" value="' . htmlspecialchars($pagePath, ENT_QUOTES) . '"><span class="field-note">' . htmlspecialchars(__('Leave empty to disable the pages list page.'), ENT_QUOTES) . '</span></label>';
         echo '</fieldset>';
     }
     echo '</div><script>(function(){var box=document.getElementById(' . json_encode($id) . ');if(!box)return;var select=box.querySelector("#ct-collection-paths-locale");var panes=box.querySelectorAll("[data-ct-collection-locale]");function showLocale(){panes.forEach(function(pane){pane.hidden=pane.dataset.ctCollectionLocale!==select.value})}select.addEventListener("change",showLocale);showLocale()})()</script>';
