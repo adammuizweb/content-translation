@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.21.5 - 2026-12-11
+
+- Require Jyavani Core 2.3.210 for the selection-only localized media picker contract.
+- Keep media management actions out of the locale-specific picker while retaining localized metadata editing through media details.
+
 ## 1.21.4 - 2026-12-01
 
 - Allow an empty localized Post or Page collection path to disable that list for the selected language.
