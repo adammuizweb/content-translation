@@ -44,7 +44,11 @@ function ct_media_locale_label(string $locale): string {
 }
 
 function ct_media_translation_context(PDO $pdo, array $context): ?string {
-    if (($context['surface'] ?? '') !== 'admin.content.translation') return null;
+    $surface = (string)($context['surface'] ?? '');
+    $contextual = $surface === 'admin.content.translation'
+        || $surface === 'admin.media.list'
+        || ($surface === 'admin.media.detail' && ($context['consumer'] ?? '') === 'media-list');
+    if (!$contextual) return null;
     $locale = trim((string)($context['content_locale'] ?? ''));
     return ct_media_locale_is_valid($pdo, $locale) ? $locale : null;
 }
@@ -342,6 +346,33 @@ function ct_media_mutation_payload(PDO $pdo, array $fields, array $context, arra
 }
 
 if (ct_localized_media_supported()) {
+add_filter('media_admin_list_context', function (array $context, int $actorId, PDO $pdo): array {
+    if (($context['surface'] ?? '') !== 'admin.media.list' || !ct_user_can_workspace($pdo, $actorId)) return $context;
+    $locale = trim((string)($context['content_locale'] ?? ''));
+    if (!ct_media_locale_is_valid($pdo, $locale)) $locale = ct_author_default_locale($pdo, $actorId);
+    if (ct_media_locale_is_valid($pdo, $locale)) $context['content_locale'] = $locale;
+    return $context;
+}, 10, 3);
+
+add_action('media_admin_list_filters', function (array $context, PDO $pdo): void {
+    if (($context['surface'] ?? '') !== 'admin.media.list' || !ct_user_can_workspace($pdo)) return;
+    $selected = ct_media_translation_context($pdo, $context);
+    if ($selected === null) return;
+    $presets = function_exists('content_locale_presets') ? content_locale_presets() : [];
+    $selectedLabel = isset($presets[$selected]) ? __((string)$presets[$selected]) . ' (' . strtoupper($selected) . ')' : strtoupper($selected);
+    echo '<div class="ct-content-list-language" title="' . htmlspecialchars(__('Language') . ': ' . $selectedLabel, ENT_QUOTES, 'UTF-8') . '">';
+    if (function_exists('svg_ico')) echo svg_ico('globe');
+    echo '<span class="ct-content-list-language-code" aria-hidden="true">' . htmlspecialchars(strtoupper($selected), ENT_QUOTES, 'UTF-8') . '</span>';
+    echo '<span class="ct-content-list-language-chevron" aria-hidden="true">' . (function_exists('svg_ico') ? svg_ico('chevron-down') : '') . '</span>';
+    echo '<label class="sr-only" for="ct-media-list-locale">' . htmlspecialchars(__('Language'), ENT_QUOTES, 'UTF-8') . '</label>';
+    echo '<select class="inp ct-content-list-locale" id="ct-media-list-locale" name="media_content_locale" aria-label="' . htmlspecialchars(__('Language'), ENT_QUOTES, 'UTF-8') . '">';
+    foreach (ct_content_locales($pdo) as $locale) {
+        $label = isset($presets[$locale]) ? __((string)$presets[$locale]) . ' (' . strtoupper($locale) . ')' : strtoupper($locale);
+        echo '<option value="' . htmlspecialchars($locale, ENT_QUOTES, 'UTF-8') . '"' . ($locale === $selected ? ' selected' : '') . '>' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</option>';
+    }
+    echo '</select></div>';
+}, 10, 2);
+
 add_filter('media_admin_list_rows', function (array $rows, array $context, PDO $pdo): array {
     $locale = ct_media_translation_context($pdo, $context);
     if ($locale !== null) ct_prime_media_list_cache($pdo, $rows, $locale);

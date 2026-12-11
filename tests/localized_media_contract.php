@@ -110,6 +110,13 @@ $check(str_contains($files['media'], "add_filter('media_admin_list_rows'")
     && str_contains($files['media'], 'ct_prime_media_list_cache')
     && str_contains($files['media'], 'media_id IN ({$placeholders})'),
     'contextual media galleries batch localized metadata instead of querying per card');
+$check(str_contains($files['media'], "add_filter('media_admin_list_context'")
+    && str_contains($files['media'], "add_action('media_admin_list_filters'")
+    && str_contains($files['media'], 'name="media_content_locale"')
+    && str_contains($files['media'], "\$surface === 'admin.media.list'")
+    && str_contains($files['media'], "\$surface === 'admin.media.detail'")
+    && str_contains($files['media'], "=== 'media-list'"),
+    'full Media List selects one locale projection and carries it into contextual details');
 $check(str_contains($files['media'], "add_filter('featured_media'")
     && str_contains($files['media'], 'media_load_live') && str_contains($files['media'], 'media_client_url')
     && str_contains($files['media'], "mode'] === 'none'")

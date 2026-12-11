@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.22.0 - 2026-12-11
+
+- Add a compact language selector to the full Core Media List without duplicating media identities.
+- Project published localized titles, alt text, captions, readiness status, and media aliases for the selected list language.
+- Preserve the selected language through Media List refreshes, pagination, and contextual media details.
+- Require Jyavani Core 2.3.212 for the full Media List context and filter contract.
+
 ## 1.21.5 - 2026-12-11
 
 - Require Jyavani Core 2.3.210 for the selection-only localized media picker contract.
