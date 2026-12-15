@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.22.1 - 2026-12-15
+
+- Use each published translation's saved timestamp as the effective modified time on localized Articles and Pages.
+- Preserve the source content's modified time separately and leave its original publication time unchanged.
+- Advance the translation timestamp on every save so localized frontend metadata reflects the latest editorial save.
+
 ## 1.22.0 - 2026-12-11
 
 - Add a compact language selector to the full Core Media List without duplicating media identities.

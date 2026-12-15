@@ -1,7 +1,7 @@
 # Content Translation
 
 Content Translation adds reviewed multilingual publishing to
-[Jyavani CMS](https://jyavani.com/). It keeps translations separate from the
+[Jyavani CMS](https://jyavani.org/). It keeps translations separate from the
 canonical content, serves alternate locales from prefixed URLs such as `/id/`
 and `/de/`, and integrates localized metadata with Jyavani's frontend routing,
 search, sitemaps, and `hreflang` output.

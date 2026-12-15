@@ -883,7 +883,7 @@ if (!function_exists('ct_ensure_schema')) {
             $status = (string)($data['status'] ?? 'published');
             $stmt = $pdo->prepare("INSERT INTO post_translations (post_id, locale, title, slug, content, meta_description, status, updated_by)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE title = VALUES(title), slug = VALUES(slug), content = VALUES(content), meta_description = VALUES(meta_description), status = VALUES(status), updated_by = VALUES(updated_by)");
+                ON DUPLICATE KEY UPDATE title = VALUES(title), slug = VALUES(slug), content = VALUES(content), meta_description = VALUES(meta_description), status = VALUES(status), updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP");
             $saved = $stmt->execute([
                 $postId,
                 $locale,
@@ -1090,13 +1090,7 @@ if (!function_exists('ct_ensure_schema')) {
         }
     }
 
-    function ct_overlay_published_translation(array $post, PDO $pdo, ?string $locale = null): array {
-        $locale ??= $GLOBALS['ct_request_locale'] ?? null;
-        if (!$locale) return $post;
-
-        $translation = ct_get_public_post_translation($pdo, (int)($post['id'] ?? 0), $locale);
-        if (!$translation) return $post;
-
+    function ct_apply_published_translation(array $post, array $translation, string $locale): array {
         foreach (['title', 'content'] as $field) {
             if (isset($translation[$field]) && $translation[$field] !== '' && $translation[$field] !== null) {
                 $post[$field] = $translation[$field];
@@ -1108,9 +1102,24 @@ if (!function_exists('ct_ensure_schema')) {
             $meta['meta_tags']['description'] = $translation['meta_description'];
             $post['meta'] = $meta;
         }
+        $translationUpdatedAt = trim((string)($translation['updated_at'] ?? ''));
+        if ($translationUpdatedAt !== '') {
+            if (!array_key_exists('ct_source_updated_at', $post)) {
+                $post['ct_source_updated_at'] = $post['updated_at'] ?? null;
+            }
+            $post['updated_at'] = $translationUpdatedAt;
+        }
         $post['ct_locale'] = $locale;
         $post['ct_translated_slug'] = (string)($translation['slug'] ?? '') !== '' ? (string)$translation['slug'] : (string)($post['slug'] ?? '');
         return $post;
+    }
+
+    function ct_overlay_published_translation(array $post, PDO $pdo, ?string $locale = null): array {
+        $locale ??= $GLOBALS['ct_request_locale'] ?? null;
+        if (!$locale) return $post;
+
+        $translation = ct_get_public_post_translation($pdo, (int)($post['id'] ?? 0), $locale);
+        return $translation ? ct_apply_published_translation($post, $translation, $locale) : $post;
     }
 
     function ct_public_post_url(PDO $pdo, array $post, ?string $locale = null): string {
