@@ -252,6 +252,19 @@ do_action('resource_lifecycle_before_commit', [
 ], new ResourceLifecycleDatabase($pdo));
 $check(ct_media_url_owner($pdo,'id','perpustakaan-kampus')===2 && ct_media_url_owner($pdo,'id','reading-room')===2,
     'renaming the preferred URL retains the previous public alias');
+$thumbnailContext = ['field'=>'featured', 'surface'=>'admin.content.editor', 'consumer'=>'post', 'selection_mode'=>'review', 'content_locale'=>'id'];
+$thumbnail = media_filter_data($pdo, $newRow, $thumbnailContext);
+$otherLanguage = media_filter_data($pdo, $newRow, array_replace($thumbnailContext, ['content_locale'=>'en']));
+$check($thumbnail['url'] === $newRow['url']
+    && ($thumbnail['extensions']['content_translation']['slug'] ?? '') === 'reading-room'
+    && ($thumbnail['extensions']['content_translation']['permalink'] ?? '') === '/id/media/reading-room/'
+    && !isset($otherLanguage['extensions']['content_translation']['slug']),
+    'source thumbnail review exposes the current language permalink separately from the storage URL');
+$inlineContext = ['field'=>'content', 'surface'=>'admin.content.translation', 'consumer'=>'post', 'selection_mode'=>'review', 'content_locale'=>'id'];
+$check(apply_filters('media_placement_path_id', null, '/id/media/perpustakaan-kampus/', $inlineContext, $pdo) === 2
+    && apply_filters('media_placement_path_id', null, '/de/media/perpustakaan-kampus/', $inlineContext, $pdo) === null
+    && apply_filters('media_placement_path_id', null, '/id/media/unknown/', $inlineContext, $pdo) === null,
+    'a legacy image can recover its original media identity only from an exact alias in the active content language');
 $place = static fn(string $slug, string $letter): string => '<img src="/id/media/reading-room/" title="Book" alt="'. $letter .'" data-media-id="2" data-media-usage="'.str_repeat($letter,32).'" data-media-slug="'.$slug.'">';
 $first = $place('books','a') . $place('journals','b');
 $second = $place('research','a');

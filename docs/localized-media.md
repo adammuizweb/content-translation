@@ -39,16 +39,23 @@ language. `data-media-slug` requests a placement URL. The editor keeps a
 working fallback `src` while the new alias is pending. The `post_content`
 filter projects the alias only when post, locale, placement, media ID and
 registered slug match. Themes rendering raw HTML without this filter see the
-fallback. Click a linked image in the rich editor, or put the cursor in its
-CodeMirror tag and choose **Edit image** (Alt+Enter). The same Core picker
-edits a featured image from its thumbnail preview. Editing inherited metadata
-keeps inheritance enabled. Removing an inline image affects only that occurrence.
+fallback. Click an image in the rich editor, choose its occurrence under
+**Images in this content**, or put the cursor in its CodeMirror tag and
+choose **Edit image** (Alt+Enter). The same Core picker
+edits a featured image from its thumbnail preview. The slug field shows the
+placement slug, then the preferred alias in this language, then the file stem.
+Leaving the displayed default unchanged preserves its actual URL and creates no
+placement alias. Editing inherited metadata keeps inheritance enabled.
+Removing an inline image affects only that occurrence.
 Insert the image again instead of copying an existing placement key.
 
 Migration 0007 seeds `ct_media_urls` from preferred aliases and indexes
 identifiable existing Article/Page placements in `ct_media_usages`. It does
-not infer missing URLs from untrusted HTML. URL-only images without media IDs
-need relinking through the picker. A save replaces the post/locale index in
+not infer missing URLs from untrusted HTML. When editing a URL-only image,
+Core can recover a unique, authorized library match. The plugin resolves exact
+registered aliases in the current language. An unmatched URL can still have
+its title, alt and caption edited, but cannot receive a new media alias.
+A save replaces the post/locale index in
 the same transaction as the content. New permanent aliases require media
 update permission, workspace access and a locale grant. Saving a draft can
 reserve a URL for a public image; it does not publish the article. Removing

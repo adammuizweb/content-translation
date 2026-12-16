@@ -25,6 +25,14 @@ function ct_media_url_owner(PDO $pdo, string $locale, string $slug): int {
     return (int)$query->fetchColumn();
 }
 
+add_filter('media_placement_path_id', static function ($id, string $path, array $context, PDO $pdo) {
+    if ($id !== null || !ct_media_placement_picker($context)) return $id;
+    $locale = ct_media_translation_context($pdo, $context);
+    $slug = basename($path);
+    if (!$locale || $slug === '' || ct_media_alias_slug($slug) !== $slug || ct_media_alias_url($locale, $slug) !== $path) return null;
+    return ct_media_url_owner($pdo, $locale, $slug) ?: null;
+}, 10, 4);
+
 // Parse only for indexing. Never serialize the article through libxml: this
 // would damage shortcodes, unrelated markup and code editor formatting.
 function ct_inline_media(string $html, string $locale): array {

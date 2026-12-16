@@ -8,8 +8,8 @@ search, sitemaps, and `hreflang` output.
 
 ## Requirements
 
-- Jyavani Core 2.3.221 or newer. Update Core first for the `media_placement_fields`
-  picker hook and contextual editor actions.
+- Jyavani Core 2.3.222 or newer. Update Core first for the shared image picker
+  and `media_placement_path_id` lookup for older images.
 - PHP 8.1 or newer
 - PHP extensions: PDO, JSON and DOM
 

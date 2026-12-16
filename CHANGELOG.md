@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.25.1 - 2026-12-16
+
+- Show the thumbnail's placement slug, preferred alias in the current language, or file stem. Keeping the displayed default preserves the existing URL.
+- Resolve older inline images by exact registered aliases in the active language. Requires Jyavani Core 2.3.222.
+
 ## 1.25.0 - 2026-12-16
 
 - Require Jyavani Core 2.3.221 for the shared placement editor. Keep localized slugs, captions and inherited thumbnails scoped to the current language.

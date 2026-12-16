@@ -17,10 +17,11 @@
     return { title: words.replace(/(^| )\p{L}/gu, letter => letter.toUpperCase()), slug: imageSlug(words) };
   }
 
-  function configure({ pane, media, draft, editing, url }) {
+  function configure({ pane, media, draft, editing, url }, featured) {
     const slug = pane.elements.ct_slug;
     if (!slug) return;
-    const canAlias = media.extensions?.content_translation?.can_alias === true;
+    const translation = media.extensions?.content_translation;
+    const canAlias = translation?.can_alias === true;
     const upload = media.uploadDraft;
     const suggestion = uploadSuggestion(upload?.name);
     if (suggestion) pane.elements.title.value = suggestion.title;
@@ -28,15 +29,27 @@
     const base = slug.dataset.base.replace(/\/+$/, '/');
     const original = editing && draft.src?.startsWith(base) ? draft.src.slice(base.length).replace(/\/$/, '') : '';
     const inlineAlias = /^[a-z0-9_-]+$/.test(original) ? original : '';
-    slug.value = editing ? draft.slug || inlineAlias : upload?.slug || suggestion?.slug || '';
+    // A thumbnail may use the library permalink or just its original file URL.
+    // Display that default without turning it into a post-specific alias.
+    const preferred = featured ? translation?.slug || '' : '';
+    const fileStem = featured && editing && canAlias && !preferred
+      ? imageSlug((url.split('/').pop() || media.filename || '').replace(/\.[^.]+$/, '')) : '';
+    const inherited = featured ? preferred || fileStem : inlineAlias;
+    const fallbackUrl = preferred ? translation.permalink : url;
+    slug.value = editing ? draft.slug || inherited : upload?.slug || suggestion?.slug || preferred;
     slug.disabled = !canAlias;
     slug.closest('label').hidden = !canAlias;
-    const value = () => canAlias ? imageSlug(slug.value) : (editing ? draft.slug || '' : '');
+    const value = () => {
+      if (!canAlias) return editing ? draft.slug || '' : '';
+      const current = imageSlug(slug.value);
+      return !draft.slug && !upload && current === inherited ? '' : current;
+    };
     slug.oninput = () => {
-      pane.querySelector('[data-ct-url]').textContent = value() ? base + value() + '/' : url;
+      const current = value();
+      pane.querySelector('[data-ct-url]').textContent = current ? base + current + '/' : fallbackUrl;
     };
     slug.oninput();
-    return () => ({ slug: !draft.slug && inlineAlias === value() ? '' : value() });
+    return () => ({ slug: value() });
   }
 
   document.addEventListener('jyavani:media:prepare', event => {
@@ -54,7 +67,7 @@
       }
     }
     event.detail.placement = {
-      configure,
+      configure: options => configure(options, context.field === 'featured'),
       validate: media => media.extensions?.content_translation?.available === false ? storage.dataset.unavailable : ''
     };
   });

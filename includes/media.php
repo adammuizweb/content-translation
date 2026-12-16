@@ -576,13 +576,16 @@ add_filter('media_data', function (array $data, array $row, array $context, PDO 
             && user_can($pdo, ct_current_user_id(), 'core.media.update', ['owner_id' => (int)($row['user_id'] ?? 0)])
             && media_public_file_descriptor($row) !== null;
     }
-    // A source thumbnail is validated against the storage URL by Core. Its
-    // public localized URL is resolved only when rendering the owning post.
-    if (($context['surface'] ?? '') === 'admin.content.editor' && ($context['field'] ?? '') === 'featured') $alias = null;
+    // Core validates the source thumbnail against its storage URL. The picker
+    // still needs the preferred alias to display the effective public URL.
+    $sourceThumbnail = ($context['surface'] ?? '') === 'admin.content.editor' && ($context['field'] ?? '') === 'featured';
     if ($available && $alias && (media_public_file_descriptor($row) !== null || ct_media_legacy_alias_redirect_url($row) !== null)) {
-        $data['url'] = ct_media_alias_url($locale, (string)$alias['slug']);
-        $data['extensions']['content_translation']['slug'] = (string)$alias['slug'];
-        $data['extensions']['content_translation']['permalink'] = $data['url'];
+        $permalink = ct_media_alias_url($locale, (string)$alias['slug']);
+        if (!$sourceThumbnail) $data['url'] = $permalink;
+        if (!$sourceThumbnail || ct_media_placement_picker($context)) {
+            $data['extensions']['content_translation']['slug'] = (string)$alias['slug'];
+            $data['extensions']['content_translation']['permalink'] = $permalink;
+        }
     }
     if (!$available) return $data;
     if ($profile && hash_equals((string)$profile['metadata_source_locale'], $locale)) return $data;
