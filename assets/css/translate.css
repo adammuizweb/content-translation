@@ -11,7 +11,8 @@
   flex-wrap: wrap;
 }
 .ct-header h2 { margin: 0 0 .25rem; }
-.ct-header-actions { display: flex; gap: .5rem; }
+.ct-header-actions { display: flex; flex-wrap: wrap; gap: .5rem; max-width: 100%; }
+.ct-editor .ct-header > div { min-width: 0; overflow-wrap: anywhere; }
 .ct-back-link { display:inline-flex; align-items:center; justify-content:center; gap:.42rem; white-space:nowrap; }
 .ct-back-link .lucide-icon { flex:0 0 auto; width:15px; height:15px; }
 
@@ -318,7 +319,8 @@ html.theme-dark .ct-source-context__heading strong,html:not(.theme-light):not(.t
 .ct-content-dates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin-top:.8rem; }
 .ct-content-dates--readonly > div { display:grid; gap:.25rem; padding:.65rem .75rem; border:1px solid var(--adam-border,rgba(127,127,127,.2)); border-radius:6px; }
 .ct-featured-panel, .ct-media-fields { display:grid; gap:.6rem; margin:1rem 0; padding:1rem; border:1px solid rgba(127,127,127,.25); border-radius:8px; }
-.ct-featured-panel > label, .ct-media-locales { display:flex; gap:.65rem; flex-wrap:wrap; }
+.ct-featured-panel > label { display:flex; gap:.65rem; align-items:baseline; }
+.ct-media-locales { display:flex; gap:.65rem; flex-wrap:wrap; }
 .ct-featured-panel input[type="text"], .ct-featured-panel textarea, .ct-media-fields input:not([type="checkbox"]), .ct-media-fields textarea, .ct-media-fields select { box-sizing:border-box; width:100%; padding:.45rem .6rem; }
 .ct-media-localized-editor { gap:.85rem; border-left:4px solid var(--adam-primary,#2563eb); }
 .ct-media-profile-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; }
@@ -526,6 +528,9 @@ html.theme-dark .ct-source-context__heading strong,html:not(.theme-light):not(.t
 .ct-rtl-editor .ql-editor .ql-direction-rtl { text-align: right; }
 
 @media (max-width: 720px) {
+  .ct-editor .ct-header-actions { display:grid; width:100%; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ct-editor .ct-header-actions .btn { white-space:normal; text-align:center; justify-content:center; }
+  .ct-editor .ct-actions { flex-wrap:wrap; }
   .ct-media-profile-grid, .ct-media-language-editor, .ct-media-translation-controls, .ct-content-dates { grid-template-columns:1fr; }
 }
 

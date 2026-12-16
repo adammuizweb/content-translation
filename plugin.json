@@ -261,7 +261,7 @@
   },
   "assets": {
     "css": [
-      "/static/plugins/content-translation/content-translation.css?v=1.22.1-editor-form"
+      "/static/plugins/content-translation/content-translation.css?v=1.22.1-editor-form.2"
     ],
     "js": []
   },
