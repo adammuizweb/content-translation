@@ -6,6 +6,8 @@ $files = [
     'plugin' => (string)file_get_contents($root . '/plugin.php'),
     'helpers' => (string)file_get_contents($root . '/includes/helpers.php'),
     'media' => (string)file_get_contents($root . '/includes/media.php'),
+    'detail' => (string)file_get_contents($root . '/includes/media-detail.php'),
+    'detail_js' => (string)file_get_contents($root . '/assets/media-detail.js'),
     'frontend' => (string)file_get_contents($root . '/includes/frontend.php'),
     'admin' => (string)file_get_contents($root . '/includes/admin.php'),
     'editor' => (string)file_get_contents($root . '/admin/edit.php'),
@@ -73,7 +75,7 @@ $check(str_contains($files['plugin'], "register_frontend_route('media'")
     'localized media aliases serve managed files with HTTP 200 while preserving legacy external redirects');
 $check(str_contains($files['media'], "add_action('media_admin_upload_fields'")
     && str_contains($files['media'], "add_action('media_admin_detail_before_fields'")
-    && str_contains($files['media'], "add_action('media_admin_detail_after_fields'"),
+    && str_contains($files['detail'], "add_action('media_admin_detail_after_fields'"),
     'one generic upload hook and both detail hooks cover full and modal Core surfaces');
 $check(str_contains($files['media'], "add_filter('media_mutation_metadata'")
     && str_contains($files['media'], "add_action('resource_lifecycle_before_commit'")
@@ -163,29 +165,30 @@ $check(!str_contains($files['editor'], 'new Quill(')
 $check(str_contains($files['media'], 'information_schema.tables')
     && !str_contains($files['media'], "require dirname(__DIR__) . '/migrations/0004-localized-media.php'"),
     'normal localized-media requests probe schema without executing migration DDL');
-$check(str_contains($files['media'], 'ct-media-metadata-slot')
-    && str_contains($files['media'], 'form.addEventListener("formdata"')
-    && str_contains($files['media'], 'slot.appendChild(wrap)')
+$manifest = json_decode(file_get_contents($root . '/plugin.json'), true, 512, JSON_THROW_ON_ERROR);
+$asset = 'static/plugins/content-translation/media-detail.js';
+$check(in_array(['from'=>'assets/media-detail.js', 'to'=>$asset], $manifest['static']['copy'], true)
+    && in_array('/'.$asset.'?v='.$manifest['version'], $manifest['assets']['js'], true)
+    && !str_contains($files['detail_js'], 'mdlib-media-edit-form') && !str_contains($files['detail_js'], 'document.getElementById')
+    && str_contains($files['media'], 'ct-media-metadata-slot')
     && str_contains($files['media'], "\$policy === 'all' ? ' disabled' : ''")
     && str_contains($files['media'], 'input.disabled=all')
     && str_contains($files['media'], 'input.checked=all||selected.has(input.value)'),
     'media details share one locale-switched metadata form and represent all-locale availability as checked disabled controls');
-$check(str_contains($files['media'], "}, 100, 4);")
-    && str_contains($files['media'], 'queueMicrotask(rebase)')
-    && str_contains($files['media'], 'guard.register(form);guard.markSaved(null,null,form)'),
+$check(str_contains($files['detail_js'], 'queueMicrotask(')
+    && str_contains($files['detail_js'], 'guard?.register(form)')
+    && str_contains($files['detail_js'], 'guard?.markSaved(null, null, form)'),
     'media translation initialization rebases the shared unsaved guard after all synchronous detail hooks');
 $check(preg_match_all('~name="media_extension\[content-translation\]\[profile_state\]"[^\n]*data-unsaved-guard-ignore~', $files['media']) === 2
     && preg_match('~name="media_extension\[content-translation\]\[media_alias_state\]"[^\n]*data-unsaved-guard-ignore~', $files['media']) === 1
     && preg_match('~name="media_extension\[content-translation\]\[media_alias_slug\]"[^\n]*data-unsaved-guard-ignore~', $files['media']) === 0,
     'refreshed optimistic media tokens do not recreate a dirty form while editable metadata remains guarded');
 $check(str_contains($files['media'], '-source-locale" name="media_extension[content-translation][metadata_source_locale]')
-    && str_contains($files['media'], 'sourceSelect.addEventListener("change"')
-    && str_contains($files['media'], 'sourceLocale=sourceSelect.value;renderSource()')
-    && str_contains($files['media'], 'var sourceRow=rows[sourceLocale]||{}')
-    && str_contains($files['media'], 'data.set(field,String(sourceRow[field]||""))'),
+    && str_contains($files['detail_js'], "on(sourceSelect, 'change'")
+    && str_contains($files['detail_js'], 'data.set(name, original[name])'),
     'changing the metadata source synchronizes the language pane without replacing original metadata with a translation draft');
 $check(str_contains($files['media'], 'ct_media_translation_context')
-    && substr_count($files['media'], "\$profile['metadata_source_locale'] ?? \$contextLocale ?? content_default_locale()") === 2
+    && substr_count($files['media'] . $files['detail'], "\$profile['metadata_source_locale'] ?? \$contextLocale ?? content_default_locale()") === 2
     && str_contains($files['media'], "\$fields['metadata_source_locale'] = \$contextLocale")
     && str_contains($files['media'], "foreach (['metadata_source_locale', 'availability_policy', 'available_locales', 'profile_state'] as \$key) unset"),
     'contextual media rendering and mutation agree on the initial source locale while updates cannot reclassify source or availability');
@@ -209,7 +212,7 @@ $check(str_contains($files['media'], 'This pane is locked to the content languag
 $check(str_contains($files['media'], "add_filter('media_mutation_response'")
     && str_contains($files['media'], "'profile_state' => ct_media_profile_state")
     && str_contains($files['media'], "'translation_state' =>")
-    && substr_count($files['media'], 'document.addEventListener("media:updated"') >= 1,
+    && str_contains($files['detail_js'], "'jyavani:media:saved'") && str_contains($files['detail_js'], "'media:updated'"),
     'mutation responses and active contextual forms exchange refreshed optimistic tokens');
 $check(str_contains($files['helpers'], 'ct_translation_editor_state($current, $currentFeatured)')
     && str_contains($files['helpers'], 'ct_save_featured_selection')

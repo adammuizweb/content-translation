@@ -87,8 +87,12 @@ $newContext = ['surface' => 'admin.content.translation', 'consumer' => 'post', '
 ob_start();
 do_action('media_admin_upload_fields', $newContext, $pdo);
 $uploadPane = (string)ob_get_clean();
-$check(str_contains($uploadPane, 'data-media-placement-slug') && !str_contains($uploadPane, 'name="media_extension['),
-    'an editor upload holds the slug locally instead of submitting it as a library change');
+$check(trim($uploadPane) === '', 'editor uploads need no language or slug fields before choosing a file');
+ob_start();
+do_action('media_placement_fields', $newContext, $pdo);
+$review = (string)ob_get_clean();
+$check(substr_count($review, 'name="ct_slug"') === 1 && str_contains($review, 'data-base="/de/media/"'),
+    'one language-specific slug remains editable at image review');
 $newMetadata = media_mutation_metadata($pdo, 'create', $newRow, ['media_extension'=>[
     'content-translation'=>['media_alias_locale'=>'de','media_alias_custom'=>'1','media_alias_slug'=>'draft-only'],
     'processor'=>['convert'=>'1'],
@@ -126,6 +130,19 @@ $check(ct_localized_media_state_exists($pdo), 'plugin state preflight detects lo
 $check(ct_media_is_available($pdo, 1, 'de'), 'all-locale profile is available');
 $projected = media_filter_data($pdo, $row, ['content_locale' => 'de']);
 $check($projected['title'] === 'Asli' && $projected['alt'] === '' && $projected['caption'] === '', 'published overlay preserves null fallback and explicit empty/decorative values');
+$pdo->beginTransaction();
+$localizedTitle = 'Bücher & Bilder "<test>"';
+$pdo->prepare("UPDATE ct_media_translations SET title=? WHERE media_id=1 AND locale='de'")->execute([$localizedTitle]);
+ob_start();
+do_action('media_admin_detail_after_fields', $row, $projected, $newContext, $pdo);
+$html = (string)ob_get_clean();
+$pdo->rollBack();
+preg_match('/<ct-media-detail hidden data-config="([^"]+)"/', $html, $matches);
+$detail = json_decode(html_entity_decode($matches[1] ?? 'null', ENT_QUOTES, 'UTF-8'), true, 512, JSON_THROW_ON_ERROR);
+$check(($detail['source'] ?? '') === 'id' && ($detail['locale'] ?? '') === 'de'
+    && array_keys($detail['translations']) === ['de'] && $detail['translations']['de']['title'] === $localizedTitle
+    && $detail['translations']['de']['alt_mode'] === 'decorative' && $detail['translations']['de']['caption'] === ''
+    && !str_contains($html, '<test>'), 'a filtered library form receives only the selected translation with intact text and intentional empty values');
 $pdo->exec("UPDATE ct_media_profiles SET availability_policy = 'selected'");
 $pdo->exec("INSERT INTO ct_media_available_locales VALUES (1, 'id')");
 $check(!ct_media_is_available($pdo, 1, 'de') && ct_media_is_available($pdo, 1, 'id'), 'selected availability is locale-specific');

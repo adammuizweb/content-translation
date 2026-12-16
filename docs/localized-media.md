@@ -25,11 +25,12 @@ batch or a gallery selection, first pick the desired image. Choose **Use image**
 to insert the draft. Only saving the content commits the placement and URL.
 Editing a shared default is a separate action in the Media Library.
 
-An optional slug typed before upload stays in the picker, not the library
-mutation. For a batch it belongs to the first file only. A descriptive upload
-name can suggest a title and slug independently of any optimized file name.
-Generic camera names retain the library fallback. Clear the slug to reuse the
-existing URL. Alt text and captions start from the localized projection, not
+Upload asks for the file only. Review the suggested slug in **Image details**.
+A new descriptive filename suggests a title and slug. For a confirmed duplicate,
+the preferred alias in the current language wins, otherwise the stored name
+without the generated suffix supplies the suggestion. A renamed upload never
+replaces the title of a reused image. Generic camera names retain the library
+fallback. Clear the slug to reuse the existing URL. Alt text and captions start from the localized projection, not
 filename keywords. Credit stays shared. Upload processors may change bytes or
 format; Core compares the final file hash and access policy before reuse.
 
@@ -94,6 +95,8 @@ Core's YouTube thumbnail remains first in display-image precedence. Localized fe
 Trash retains localized media data and restore resumes it. Permanent purge is blocked while a published localized representation actively selects the media; otherwise safe draft/orphan selections and all plugin-owned media metadata are removed in the Core purge transaction.
 
 The standalone Media Library keeps full source-language reclassification and availability controls. The Core placement pane is scoped to the content language and includes the optional URL slug via `media_placement_fields`. One physical file serves all languages; only metadata is localized, and files are not renamed.
+
+Library detail forms share one localized editor. Opening a record from a filtered list fixes the language to that selection. The plugin reads and submits only the enclosing form's fields and refreshes its state after a successful save. An inherited value, an explicitly empty value, and decorative alt text remain distinct. These library settings are separate from article placement edits.
 
 An alternate media translation can be marked for deletion in that shared panel. The deletion is checked against its optimistic token and is applied only when the CSRF-protected Core metadata form is saved; Core metadata is never deleted.
 

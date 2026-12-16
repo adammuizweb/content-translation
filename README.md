@@ -8,8 +8,8 @@ search, sitemaps, and `hreflang` output.
 
 ## Requirements
 
-- Jyavani Core 2.3.222 or newer. Update Core first for the shared image picker
-  and `media_placement_path_id` lookup for older images.
+- Jyavani Core 2.3.223 or newer. Update Core first for the shared library detail
+  form, live image list and duplicate upload information.
 - PHP 8.1 or newer
 - PHP extensions: PDO, JSON and DOM
 
@@ -113,6 +113,8 @@ Localized media reuses one physical file while storing reviewed metadata and
 availability separately for each locale. Optional aliases do not rename or
 duplicate the source file. In an Article or Page, upload or select an image,
 review its title, alt text, caption and optional slug, then choose **Use image**.
+Renamed duplicate uploads reuse the current language alias or suggest the
+original file stem. The image list updates as you edit, even before the first save.
 Edits automatically belong to this placement and language. Click an image in
 the rich editor or a thumbnail preview to edit it again. In CodeMirror, place
 the cursor in its image tag and choose **Edit image** or press Alt+Enter.

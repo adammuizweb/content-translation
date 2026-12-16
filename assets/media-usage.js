@@ -23,26 +23,31 @@
     const translation = media.extensions?.content_translation;
     const canAlias = translation?.can_alias === true;
     const upload = media.uploadDraft;
-    const suggestion = uploadSuggestion(upload?.name);
+    const duplicate = upload?.duplicate === true;
+    // A re-upload is a selection of the existing asset. Ignore the incoming
+    // filename and strip only the storage suffix added by Core on upload.
+    const storedName = String(media.filename || '').replace(/-[a-f0-9]{8}(?=\.[^.]+$)/i, '');
+    const suggestion = duplicate ? null : uploadSuggestion(upload?.name);
     if (suggestion) pane.elements.title.value = suggestion.title;
-    else if (upload && media.title === upload.name) pane.elements.title.value = '';
+    else if (upload && !duplicate && media.title === upload.name) pane.elements.title.value = '';
     const base = slug.dataset.base.replace(/\/+$/, '/');
     const original = editing && draft.src?.startsWith(base) ? draft.src.slice(base.length).replace(/\/$/, '') : '';
     const inlineAlias = /^[a-z0-9_-]+$/.test(original) ? original : '';
     // A thumbnail may use the library permalink or just its original file URL.
     // Display that default without turning it into a post-specific alias.
-    const preferred = featured ? translation?.slug || '' : '';
+    const preferred = translation?.slug || '';
     const fileStem = featured && editing && canAlias && !preferred
       ? imageSlug((url.split('/').pop() || media.filename || '').replace(/\.[^.]+$/, '')) : '';
-    const inherited = featured ? preferred || fileStem : inlineAlias;
-    const fallbackUrl = preferred ? translation.permalink : url;
-    slug.value = editing ? draft.slug || inherited : upload?.slug || suggestion?.slug || preferred;
+    const inherited = featured ? preferred || fileStem : editing ? inlineAlias : preferred;
+    const fallbackUrl = featured && preferred ? translation.permalink : url;
+    const automatic = duplicate ? preferred || uploadSuggestion(storedName)?.slug : suggestion?.slug;
+    slug.value = editing ? draft.slug || inherited : automatic || preferred;
     slug.disabled = !canAlias;
     slug.closest('label').hidden = !canAlias;
     const value = () => {
       if (!canAlias) return editing ? draft.slug || '' : '';
       const current = imageSlug(slug.value);
-      return !draft.slug && !upload && current === inherited ? '' : current;
+      return !draft.slug && current === inherited ? '' : current;
     };
     slug.oninput = () => {
       const current = value();

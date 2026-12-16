@@ -298,7 +298,7 @@ function initContentTranslationEditor(){
     context: {
       owner: 'plugin.content-translation',
       resourceType: <?= json_encode((string)$post['type']) ?>,
-      operation: 'edit',
+      operation: <?= json_encode($translationRow === null ? 'add' : 'edit') ?>,
       resourceId: <?= $postId ?>,
       locale: <?= json_encode($locale) ?>,
       canUpdate: true,

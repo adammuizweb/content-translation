@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.26.0 - 2026-12-17
+
+- Show localized metadata in both Media Library and Gallery detail forms, including repeat saves and language-specific alt text.
+- Remove the pre-upload slug prompt. For duplicate uploads, suggest the existing localized alias or original file stem instead of the new filename. Review the slug before inserting an image.
+- Use the live image list for new and existing translations. Requires Jyavani Core 2.3.223.
+
 ## 1.25.1 - 2026-12-16
 
 - Show the thumbnail's placement slug, preferred alias in the current language, or file stem. Keeping the displayed default preserves the existing URL.

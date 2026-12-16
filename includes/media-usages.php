@@ -254,7 +254,7 @@ add_action('media_placement_fields', static function (array $context, PDO $pdo):
         || !ct_user_has_locale_edit_grant($pdo, ct_current_user_id(), $locale)) return;
     ?>
     <label><?= htmlspecialchars(__('Image URL slug (optional)'), ENT_QUOTES) ?>
-      <input name="ct_slug" type="text" maxlength="191" autocomplete="off" data-base="<?= htmlspecialchars(ct_media_alias_url($locale, ''), ENT_QUOTES) ?>">
+      <input name="ct_slug" type="text" maxlength="191" autocomplete="off" data-base="<?= htmlspecialchars(rtrim(ct_media_alias_url($locale, ''), '/') . '/', ENT_QUOTES) ?>">
     </label>
     <output data-ct-url></output>
     <?php
