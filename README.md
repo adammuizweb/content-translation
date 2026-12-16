@@ -8,9 +8,8 @@ search, sitemaps, and `hreflang` output.
 
 ## Requirements
 
-- Development: Jyavani Core `refactor/editor` with the `content-editor-form`
-  dependency. The 2.3.218 release alone lacks this API. Pin the first Core
-  release containing it before publishing this plugin build.
+- Jyavani Core 2.3.219 or newer. Update Core first for the route-scoped
+  `content-editor` dependency and its shared form lifecycle.
 - PHP 8.1 or newer
 - PHP extensions: PDO and JSON
 

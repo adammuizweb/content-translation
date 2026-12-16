@@ -12,7 +12,7 @@ $check = static function (bool $condition, string $message) use (&$failures): vo
 };
 
 $check(($manifest['dependencies']['editor_routes'] ?? []) === ['admin/tools/content-translation/edit', 'admin/tools/content-translation/theme-section-edit']
-    && ($manifest['dependencies']['js'] ?? null) === ['content-editor', 'content-editor-form'],
+    && ($manifest['dependencies']['js'] ?? null) === ['content-editor'],
     'manifest requires and loads the scoped Core editor contract');
 $check(!isset($manifest['requires']['plugins']['jyavani-ai'])
     && str_contains($editor, "plugin_is_active('jyavani-ai')")

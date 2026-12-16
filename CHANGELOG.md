@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+## 1.23.0 - 2026-12-16
+
+- Require Jyavani Core 2.3.219 for tabbed editors, shared save handling and route-scoped assets.
 - Present Article and Page translations in the familiar Core editing layout while continuing to use the scoped Core content editor.
 - Allow authorized editors to set each translation's created and modified timestamps independently from the canonical source.
+- Keep localized list dates, sorting and date filters consistent. Preserve date-based source permalinks and timestamps for alternate-language authoring.
+- Return a conflict when another editor has changed the translation or featured media, and keep navigation actions visible on mobile.
 
 ## 1.22.1 - 2026-12-15
 
