@@ -92,6 +92,19 @@ if ($status === 'published' && ($title === '' || (!$isHomepage && $slug === ''))
     return;
 }
 
+try {
+    $overrides = content_editor_date_overrides($_POST);
+} catch (InvalidArgumentException $error) {
+    http_response_code(400);
+    echo json_encode(['error' => __($error->getMessage())]);
+    return;
+}
+if ($overrides && !ct_user_can_change_post_translation_dates($pdo, $sourcePost, $actorId)) {
+    http_response_code(403);
+    echo json_encode(['error' => __('Changing translation dates is not permitted.')]);
+    return;
+}
+
 $slugLock = '';
 try {
     if ($slug !== '') {
@@ -160,6 +173,7 @@ try {
         'meta_description' => $metaDescription,
         'status'           => $status,
     ];
+    $candidate += $overrides;
     if ($status === 'published' && !ct_post_translation_is_complete($pdo, $candidate)) {
         echo json_encode(['error' => __('Published translation is incomplete')]);
         return;
@@ -175,17 +189,22 @@ try {
     }
 
     try {
-        $saved = ct_save_translation_locked($pdo, $postId, $locale, $loadedState, $candidate, $actorId, $featured);
-        $savedFeatured = $featured !== null ? ct_featured_selection($pdo, $postId, $locale) : null;
+        $saved = ct_save_translation_locked($pdo, $postId, $locale, $loadedState, $candidate, $actorId, $featured, $savedState);
         echo json_encode([
             'success' => true,
             'message' => __('Translation saved.'),
-            'translation_state' => $featured !== null ? ct_translation_editor_state($saved, $savedFeatured) : ct_translation_row_state_token($saved),
+            'translation_state' => $savedState,
+            'slug' => (string)$saved['slug'],
+            'dates' => content_editor_date_controls($saved),
         ]);
     } catch (Throwable $error) {
+        if ($error->getCode() === 409) {
+            http_response_code(409);
+            echo json_encode(['error' => __('This translation was changed by another editor. Reload before saving.')]);
+            return;
+        }
         error_log('[content-translation] locked save error: ' . $error->getMessage());
         $message = match (true) {
-            str_contains($error->getMessage(), 'changed by another editor') => __('This translation was changed by another editor. Reload before saving.'),
             str_contains($error->getMessage(), 'available public media') => __('This media is unavailable, private, or deleted for the selected locale. Save as draft or choose compatible media.'),
             default => __('Save failed.'),
         };

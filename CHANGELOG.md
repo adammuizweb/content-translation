@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Present Article and Page translations in the familiar Core editing layout while continuing to use the scoped Core content editor.
+- Allow authorized editors to set each translation's created and modified timestamps independently from the canonical source.
+
 ## 1.22.1 - 2026-12-15
 
 - Use each published translation's saved timestamp as the effective modified time on localized Articles and Pages.

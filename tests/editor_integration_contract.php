@@ -11,8 +11,8 @@ $check = static function (bool $condition, string $message) use (&$failures): vo
     if (!$condition) $failures[] = $message;
 };
 
-$check(($manifest['requires']['jyavani'] ?? '') === '>=2.3.212'
-    && ($manifest['dependencies']['js'] ?? null) === ['content-editor'],
+$check(($manifest['dependencies']['editor_routes'] ?? []) === ['admin/tools/content-translation/edit', 'admin/tools/content-translation/theme-section-edit']
+    && ($manifest['dependencies']['js'] ?? null) === ['content-editor', 'content-editor-form'],
     'manifest requires and loads the scoped Core editor contract');
 $check(!isset($manifest['requires']['plugins']['jyavani-ai'])
     && str_contains($editor, "plugin_is_active('jyavani-ai')")
@@ -35,16 +35,28 @@ $check(str_contains($editor, 'content_editor_render_mount')
     && str_contains($editor, "window.JyavaniEditor.mount('#ct-content-editor'")
     && str_contains($editor, "document.addEventListener('DOMContentLoaded', initContentTranslationEditor")
     && str_contains($editor, 'request.defaults.pickMedia(request)')
-    && str_contains($editor, 'editor.snapshot()')
-    && str_contains($editor, 'editor.markSaved(submitted)')
+    && str_contains($editor, 'JyavaniEditor.mountForm(form,')
     && !str_contains($editor, 'new Quill(')
     && !str_contains($editor, 'CodeMirror.fromTextArea'),
     'translation body initializes after dependencies and uses only the public scoped Core editor API');
+$check(str_contains($editor, 'class="adam-card ct-translation-panel')
+    && str_contains($editor, 'content_editor_render_settings(')
+    && str_contains($editor, 'content_editor_render_publish_row(')
+    && str_contains($editor, 'class="adam-button"')
+    && str_contains($editor, 'content_editor_render_dates(')
+    && str_contains($editor, 'content_editor_render_meta(')
+    && str_contains($editor, 'ct_user_can_change_post_translation_dates'),
+    'translation editor follows the familiar Core form layout and permission-gates translation dates');
+$check(str_contains($editor, 'translation_state: data.translation_state')
+    && str_contains($save, 'content_editor_date_controls($saved)') && !str_contains($editor, '/admin/posts/save.php'),
+    'the plugin returns its optimistic state and dates through the Core lifecycle');
 $check(str_contains($save, 'csrf_check')
     && str_contains($save, 'translation_state')
     && str_contains($save, 'ct_user_can_edit_post_locale')
-    && str_contains($save, 'ct_sanitize_translation_content'),
-    'normal save keeps plugin-owned CSRF, locale authorization, optimistic state, and sanitization');
+    && str_contains($save, 'ct_sanitize_translation_content')
+    && str_contains($save, 'content_editor_date_overrides')
+    && str_contains($save, 'ct_user_can_change_post_translation_dates'),
+    'normal save keeps plugin-owned security and validates independently editable translation dates');
 
 if ($failures !== []) {
     fwrite(STDERR, count($failures) . " editor integration assertion(s) failed.\n");

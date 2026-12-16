@@ -551,7 +551,7 @@ add_action('admin_init', function () {
 if (!function_exists('ct_create_authored_post_workflow')) {
     function ct_create_authored_post_workflow(int $postId, PDO $pdo): void {
         if ($postId <= 0 || ct_post_workflow($pdo, $postId) !== null) return;
-        $stmt = $pdo->prepare("SELECT id, type, title, slug, content, meta, status, created_by FROM posts WHERE id = ? AND type IN ('article', 'page') AND is_deleted = 0 LIMIT 1 FOR UPDATE");
+        $stmt = $pdo->prepare("SELECT id, type, title, slug, content, meta, status, created_by, created_at, updated_at FROM posts WHERE id = ? AND type IN ('article', 'page') AND is_deleted = 0 LIMIT 1 FOR UPDATE");
         $stmt->execute([$postId]);
         $post = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$post) throw new RuntimeException('Authored post is unavailable.');
@@ -592,12 +592,14 @@ if (!function_exists('ct_create_authored_post_workflow')) {
             'content' => (string)$post['content'],
             'meta_description' => $metaDescription,
             'status' => $translationStatus,
+            'created_at' => $post['created_at'],
+            'updated_at' => $post['updated_at'],
         ], $actorId) || !ct_save_post_workflow($pdo, $postId, $sourceLocale, $authorLocale, 'draft')) {
             throw new RuntimeException('Authored translation workflow could not be saved.');
         }
 
         $placeholderSlug = ct_pending_source_slug($pdo, $postId, $sourceLocale);
-        $update = $pdo->prepare('UPDATE posts SET title = ?, slug = ?, content = ?, meta = ?, status = ? WHERE id = ?');
+        $update = $pdo->prepare('UPDATE posts SET title = ?, slug = ?, content = ?, meta = ?, status = ?, updated_at = updated_at WHERE id = ?');
         if (!$update->execute([
             '[' . strtoupper($sourceLocale) . ' translation pending]',
             $placeholderSlug,
@@ -919,6 +921,13 @@ add_filter('post_list_join', function (string $join, $where = '', $context = [])
         ON ct_post_list_display.post_id = p.id
         AND ct_post_list_display.locale = {$localeSql}{$translationCondition}";
 }, 10, 3);
+
+add_filter('post_list_date_alias', function ($alias, array $context) {
+    $pdo = $GLOBALS['pdo'] ?? null;
+    if (!$pdo instanceof PDO || !ct_admin_post_list_context($context)) return $alias;
+    $locale = ct_admin_content_list_locale($pdo, $context);
+    return $locale === content_default_locale() ? $alias : 'ct_post_list_display';
+});
 
 add_filter('post_list_select', function (string $select, $where = '', $context = []): string {
     $pdo = $GLOBALS['pdo'] ?? null;

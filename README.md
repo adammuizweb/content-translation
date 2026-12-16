@@ -8,7 +8,9 @@ search, sitemaps, and `hreflang` output.
 
 ## Requirements
 
-- Jyavani Core 2.3.164 or newer
+- Development: Jyavani Core `refactor/editor` with the `content-editor-form`
+  dependency. The 2.3.218 release alone lacks this API. Pin the first Core
+  release containing it before publishing this plugin build.
 - PHP 8.1 or newer
 - PHP extensions: PDO and JSON
 
@@ -19,6 +21,11 @@ other theme-authoring plugins.
 ## Features
 
 - Translate Posts and Pages with separate draft and published states.
+- Reuse Core settings, editor modes, publication controls, save shortcuts and
+  date controls. Automatic saves keep creation time and refresh modification
+  time. Authorized editors can override either date in site time. Localized
+  views and Article/Page lists use the translation dates; source timestamps
+  remain available as `ct_source_created_at` and `ct_source_updated_at`.
 - Translate Categories, author biographies, site identity, menu labels, and
   selected sidebar content.
 - Translate Theme Partials, Theme Sections, declared Customizer text, Theme

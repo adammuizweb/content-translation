@@ -53,7 +53,7 @@ $check(str_contains($files['migration'], "ENUM('inherit','text','decorative')")
     'schema and validation preserve explicit alt and availability states');
 $migrationNames = array_map('basename', glob($root . '/migrations/*') ?: []);
 sort($migrationNames);
-$check($migrationNames === ['0001-post-workflows.sql', '0002-migrate-authored-posts.php', '0003-locale-edit-grants.php', '0004-localized-media.php', '0005-localized-media-aliases.php']
+$check($migrationNames === ['0001-post-workflows.sql', '0002-migrate-authored-posts.php', '0003-locale-edit-grants.php', '0004-localized-media.php', '0005-localized-media-aliases.php', '0006-post-translation-datetimes.php']
     && str_contains($files['migration'], 'return static function (PDO $pdo): void'),
     'localized media is appended as canonical migration 0004 without replacing migration history');
 $check(str_contains($files['media'], 'ct_media_alias_slug')
@@ -142,7 +142,7 @@ $check(str_contains($files['editor'], 'media_resolve_featured')
     && str_contains($files['editor'], 'if (image) image.remove()')
     && !str_contains($files['editor'], "image.removeAttribute('src')"),
     'translation editor replaces an absent inherited or selected image with a placeholder instead of an empty image URL');
-$check(str_contains($files['editor'], 'pattern="[a-zA-Z0-9_\\/\\-]*"')
+$check(str_contains($files['editor'], "['slug_pattern'] = '[a-zA-Z0-9_\\/\\-]*'")
     && str_contains($files['theme_editor'], 'pattern="[a-zA-Z0-9_\\/\\-]*"')
     && !str_contains($files['editor'] . $files['theme_editor'], 'pattern="[a-zA-Z0-9_\\-/]*"'),
     'translation slug patterns remain valid under browser RegExp v semantics');
@@ -153,8 +153,7 @@ $check(str_contains($files['editor'], '/admin/modal_img/index.php?embedded=1')
     && str_contains($files['editor'], "window.JyavaniEditor.mount('#ct-content-editor'")
     && str_contains($files['editor'], 'request.defaults.pickMedia(request)')
     && str_contains($files['editor'], '/admin/modal_file/index.php?embedded=1&tab=library')
-    && str_contains($files['editor'], 'editor.snapshot()')
-    && str_contains($files['editor'], 'editor.markSaved(submitted)'),
+    && str_contains($files['editor'], 'window.JyavaniEditor.mountForm(form,'),
     'translation editor delegates its scoped toolbar, media, files, and save snapshots to Core');
 $check(!str_contains($files['editor'], 'new Quill(')
     && !str_contains($files['editor'], 'CodeMirror.fromTextArea')

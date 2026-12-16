@@ -74,6 +74,14 @@ function ct_user_can_publish_post_translation(PDO $pdo, array $post, string $loc
     return $permission !== null && user_can($pdo, $userId, $permission, ['owner_id' => (int)($post['created_by'] ?? 0)]);
 }
 
+function ct_user_can_change_post_translation_dates(PDO $pdo, array $post, ?int $userId = null): bool {
+    $userId ??= ct_current_user_id();
+    if (!in_array((string)($post['type'] ?? ''), ['article', 'page'], true)) return false;
+    $permission = ct_post_permission_key($post, 'change_dates');
+    return $permission !== null
+        && user_can($pdo, $userId, $permission, ['owner_id' => (int)($post['created_by'] ?? 0)]);
+}
+
 function ct_sanitize_translation_content(PDO $pdo, array $post, string $content, ?int $userId = null): string {
     $userId ??= ct_current_user_id();
     $type = (string)($post['type'] ?? '');
@@ -108,8 +116,8 @@ if (!function_exists('ct_ensure_schema')) {
                 content MEDIUMTEXT NULL,
                 status ENUM('draft','published') NOT NULL DEFAULT 'published',
                 updated_by INT UNSIGNED NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uniq_post_locale (post_id, locale),
                 KEY idx_locale_slug (locale, slug)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
@@ -677,7 +685,7 @@ if (!function_exists('ct_ensure_schema')) {
 
     function ct_recompute_post_effective_status(PDO $pdo, int $postId): bool {
         if (ct_post_workflow($pdo, $postId) === null) return true;
-        $stmt = $pdo->prepare('UPDATE posts SET status = ? WHERE id = ?');
+        $stmt = $pdo->prepare('UPDATE posts SET status = ?, updated_at = updated_at WHERE id = ?');
         return $stmt->execute([ct_post_effective_status($pdo, $postId), $postId]);
     }
 
@@ -881,9 +889,24 @@ if (!function_exists('ct_ensure_schema')) {
         ct_ensure_schema($pdo);
         try {
             $status = (string)($data['status'] ?? 'published');
-            $stmt = $pdo->prepare("INSERT INTO post_translations (post_id, locale, title, slug, content, meta_description, status, updated_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE title = VALUES(title), slug = VALUES(slug), content = VALUES(content), meta_description = VALUES(meta_description), status = VALUES(status), updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP");
+            $createdAt = trim((string)($data['created_at'] ?? ''));
+            $updatedAt = trim((string)($data['updated_at'] ?? ''));
+            $setCreatedAt = array_key_exists('created_at', $data) && $createdAt !== '';
+            $setUpdatedAt = array_key_exists('updated_at', $data) && $updatedAt !== '';
+            foreach ([$createdAt, $updatedAt] as $date) {
+                if ($date === '') continue;
+                $parsed = function_exists('app_parse_wall_mysql')
+                    ? app_parse_wall_mysql($date)
+                    : DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $date, new DateTimeZone(date_default_timezone_get()));
+                $errors = DateTimeImmutable::getLastErrors();
+                if (!$parsed || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+                    || $parsed->format('Y-m-d H:i:s') !== $date) {
+                    throw new InvalidArgumentException('Translation date is invalid.');
+                }
+            }
+            $stmt = $pdo->prepare("INSERT INTO post_translations (post_id, locale, title, slug, content, meta_description, status, updated_by, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP), COALESCE(?, CURRENT_TIMESTAMP))
+                ON DUPLICATE KEY UPDATE title = VALUES(title), slug = VALUES(slug), content = VALUES(content), meta_description = VALUES(meta_description), status = VALUES(status), updated_by = VALUES(updated_by), created_at = IF(? = 1, VALUES(created_at), created_at), updated_at = IF(? = 1, VALUES(updated_at), CURRENT_TIMESTAMP)");
             $saved = $stmt->execute([
                 $postId,
                 $locale,
@@ -893,6 +916,10 @@ if (!function_exists('ct_ensure_schema')) {
                 trim((string)($data['meta_description'] ?? '')),
                 in_array($status, ['draft', 'published'], true) ? $status : 'published',
                 $actorId !== null && $actorId > 0 ? $actorId : null,
+                $setCreatedAt ? $createdAt : null,
+                $setUpdatedAt ? $updatedAt : null,
+                $setCreatedAt ? 1 : 0,
+                $setUpdatedAt ? 1 : 0,
             ]);
             return $saved && ct_recompute_post_effective_status($pdo, $postId);
         } catch (Throwable $e) {
@@ -901,7 +928,7 @@ if (!function_exists('ct_ensure_schema')) {
         }
     }
 
-    function ct_save_translation_locked(PDO $pdo, int $postId, string $locale, string $loadedState, array $data, int $actorId, ?array $featured = null): array {
+    function ct_save_translation_locked(PDO $pdo, int $postId, string $locale, string $loadedState, array $data, int $actorId, ?array $featured = null, ?string &$savedState = null): array {
         if ($postId <= 0 || $actorId <= 0 || preg_match('/\A[a-f0-9]{64}\z/', $loadedState) !== 1
             || !function_exists('ct_translation_row_state_token')) {
             throw new InvalidArgumentException('Editor lock state is invalid. Reload the editor.');
@@ -931,11 +958,15 @@ if (!function_exists('ct_ensure_schema')) {
             $currentFeatured = $featured !== null ? ct_featured_selection($pdo, $postId, $locale, 'featured', true) : null;
             $currentState = $featured !== null ? ct_translation_editor_state($current, $currentFeatured) : ct_translation_row_state_token($current);
             if (!hash_equals($loadedState, $currentState)) {
-                throw new RuntimeException('This translation was changed by another editor. Reload before saving.');
+                throw new RuntimeException('This translation was changed by another editor. Reload before saving.', 409);
             }
             if (((string)($data['status'] ?? 'published') === 'published' || (string)($current['status'] ?? '') === 'published')
                 && !ct_user_can_publish_post_translation($pdo, $sourcePost, $locale, $actorId)) {
                 throw new RuntimeException('Publishing translation permission denied.');
+            }
+            if ((array_key_exists('created_at', $data) || array_key_exists('updated_at', $data))
+                && !ct_user_can_change_post_translation_dates($pdo, $sourcePost, $actorId)) {
+                throw new RuntimeException('Translation date permission denied.');
             }
             if ($featured !== null) {
                 $featured['source_fingerprint'] = ct_featured_source_fingerprint($sourcePost);
@@ -951,7 +982,12 @@ if (!function_exists('ct_ensure_schema')) {
             $savedStmt->execute([$postId, $locale]);
             $saved = $savedStmt->fetch(PDO::FETCH_ASSOC) ?: null;
             if ($saved === null) throw new RuntimeException('Saved translation could not be loaded.');
+            // Bind the response to the exact pair we wrote, before either lock is released.
+            $nextState = $featured !== null
+                ? ct_translation_editor_state($saved, ct_featured_selection($pdo, $postId, $locale, 'featured', true))
+                : ct_translation_row_state_token($saved);
             if ($ownsTransaction) $pdo->commit();
+            $savedState = $nextState;
             return $saved;
         } catch (Throwable $error) {
             if ($ownsTransaction && $pdo->inTransaction()) $pdo->rollBack();
@@ -1102,6 +1138,13 @@ if (!function_exists('ct_ensure_schema')) {
             $meta['meta_tags']['description'] = $translation['meta_description'];
             $post['meta'] = $meta;
         }
+        $translationCreatedAt = trim((string)($translation['created_at'] ?? ''));
+        if ($translationCreatedAt !== '') {
+            if (!array_key_exists('ct_source_created_at', $post)) {
+                $post['ct_source_created_at'] = $post['created_at'] ?? null;
+            }
+            $post['created_at'] = $translationCreatedAt;
+        }
         $translationUpdatedAt = trim((string)($translation['updated_at'] ?? ''));
         if ($translationUpdatedAt !== '') {
             if (!array_key_exists('ct_source_updated_at', $post)) {
@@ -1127,6 +1170,10 @@ if (!function_exists('ct_ensure_schema')) {
         $previousLocale = $GLOBALS['ct_request_locale'] ?? null;
         $urlPost = $post;
         unset($urlPost['ct_locale'], $urlPost['ct_translated_slug']);
+        // Core resolves date-based permalinks against the canonical posts row.
+        if (array_key_exists('ct_source_created_at', $post)) {
+            $urlPost['created_at'] = $post['ct_source_created_at'];
+        }
         if ($locale === null || $locale === '' || $locale === content_default_locale()) {
             unset($GLOBALS['ct_request_locale']);
         } else {

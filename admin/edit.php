@@ -30,7 +30,7 @@ if ($postId <= 0 || $locale === '') {
 
 $localizedMediaSupported = function_exists('ct_localized_media_supported') && ct_localized_media_supported();
 $mediaColumns = $localizedMediaSupported ? ', thumbnail_media_id, thumbnail, youtube' : '';
-$stmt = $pdo->prepare("SELECT id, type, title, slug, content, meta, status, publish_at_utc, created_by{$mediaColumns} FROM posts WHERE id = ? AND is_deleted = 0 LIMIT 1");
+$stmt = $pdo->prepare("SELECT id, type, title, slug, content, meta, status, publish_at_utc, created_by, created_at, updated_at{$mediaColumns} FROM posts WHERE id = ? AND is_deleted = 0 LIMIT 1");
 $stmt->execute([$postId]);
 $post = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$post || !ct_user_can_view_post_representation($pdo, $post)) {
@@ -59,6 +59,15 @@ if (!$isSource && $canEdit && $post['type'] === 'theme' && ct_parse_theme_sectio
 }
 
 $translationRow = $isSource ? null : ct_get_translation($pdo, $postId, $locale);
+$canPublish = !$isSource && $canEdit && ct_user_can_publish_post_translation($pdo, $post, $locale);
+if (($translationRow['status'] ?? '') === 'published' && !$canPublish) $canEdit = false;
+$canChangeDates = !$isSource && $canEdit && ct_user_can_change_post_translation_dates($pdo, $post);
+$profile = content_editor_profile($post['type'], $translationRow ? 'edit' : 'add', 'ct');
+$profile['settings_label'] = 'Translation Settings';
+$profile['title_required'] = false;
+$profile['identity_maxlength'] = 255;
+$profile['slug_pattern'] = '[a-zA-Z0-9_\/\-]*';
+$profile['slug_help'] = __('Leave empty to generate one automatically from the translated title.');
 $sourceMeta = is_string($post['meta'] ?? null) ? json_decode((string)$post['meta'], true) : [];
 $translation = $isSource ? [
     'title' => (string)$post['title'],
@@ -66,7 +75,11 @@ $translation = $isSource ? [
     'content' => (string)$post['content'],
     'meta_description' => is_array($sourceMeta) ? (string)($sourceMeta['meta_tags']['description'] ?? '') : '',
     'status' => ct_post_source_status($pdo, $post),
-] : ($translationRow ?? ['title' => '', 'slug' => '', 'content' => '', 'meta_description' => '', 'status' => 'published']);
+    'created_at' => (string)($post['created_at'] ?? ''),
+    'updated_at' => (string)($post['updated_at'] ?? ''),
+] : ($translationRow ?? ['title' => '', 'slug' => '', 'content' => '', 'meta_description' => '', 'status' => $canPublish ? 'published' : 'draft']);
+$translationCreatedAt = (string)($translation['created_at'] ?? '');
+$translationUpdatedAt = (string)($translation['updated_at'] ?? '');
 $publishedTranslation = $isSource ? (ct_source_post_is_public($pdo, $post) ? $translation : null) : ct_get_published_translation($pdo, $postId, $locale);
 $previewUrl = ct_post_url((string)($translation['slug'] !== '' ? $translation['slug'] : $post['slug']), $locale);
 $isRtl = ct_locale_direction($pdo, $locale) === 'rtl';
@@ -151,65 +164,56 @@ $aiEndpoint = $base . '/?page=admin/tools/jyavani-ai/generate&action=generate';
   </div>
 
   <div class="ct-editor-stack">
-    <section class="ct-panel ct-translation-panel<?= $isRtl ? ' ct-rtl-editor' : '' ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>">
-      <h3><?= $isSource ? __('Canonical source') : __('Translation') ?> (<?= h($localeLabel) ?>)</h3>
+    <section class="adam-card ct-translation-panel<?= $isRtl ? ' ct-rtl-editor' : '' ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>">
+      <?php if ($isSource): ?><h2 class="edit-heading"><?= h(__('Canonical source')) ?> (<?= h($localeLabel) ?>)</h2><?php endif; ?>
       <?php if (!$canEdit || $isSource): ?>
         <div class="ct-field"><label><?= __('Title') ?></label><div class="ct-readonly"><?= h((string)$translation['title']) ?></div></div>
         <div class="ct-field"><label><?= __('Slug') ?></label><div class="ct-readonly"><code><?= h((string)$translation['slug']) ?></code></div></div>
         <div class="ct-field"><label><?= __('Meta description') ?></label><div class="ct-readonly"><?= h((string)$translation['meta_description']) ?></div></div>
         <div class="ct-field"><label><?= __('Status') ?></label><div class="ct-readonly"><?= h(ucfirst((string)$translation['status'])) ?></div></div>
+        <div class="ct-content-dates">
+          <div class="ct-field"><label><?= __('Created At') ?></label><div class="ct-readonly"><?= h((string)($translation['created_at'] ?? '')) ?></div></div>
+          <div class="ct-field"><label><?= __('Updated At') ?></label><div class="ct-readonly"><?= h((string)($translation['updated_at'] ?? '')) ?></div></div>
+        </div>
         <div class="ct-field"><label><?= __('Content') ?></label><pre class="ct-readonly ct-readonly-content ct-source-code"><?= h((string)$translation['content']) ?></pre></div>
       <?php else: ?>
-      <form id="ct-form" data-unsaved-guard>
+      <form method="post" id="ct-form" action="<?= h($saveUrl) ?>" novalidate data-unsaved-guard>
         <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
         <input type="hidden" name="post_id" value="<?= $postId ?>">
         <input type="hidden" name="locale" value="<?= h($locale) ?>">
         <input type="hidden" name="translation_state" value="<?= h($supportsFeatured ? ct_translation_editor_state($translationRow, $featuredSelection) : ct_translation_row_state_token($translationRow)) ?>">
 
-        <div class="ct-field">
-          <label for="ct-title"><?= __('Title') ?></label>
-          <input type="text" id="ct-title" name="title" value="<?= h((string)$translation['title']) ?>" maxlength="255" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>">
-        </div>
-        <div class="ct-field">
-          <label for="ct-slug"><?= __('Slug') ?> <small class="muted">(<?= __('leave empty to generate from translated title') ?>)</small></label>
-          <input type="text" id="ct-slug" name="slug" value="<?= h((string)$translation['slug']) ?>" maxlength="255" pattern="[a-zA-Z0-9_\/\-]*">
-        </div>
-        <div class="ct-field">
-          <label for="ct-meta-description"><?= __('Meta description') ?></label>
-          <textarea id="ct-meta-description" name="meta_description" rows="3" maxlength="320" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>" placeholder="<?= h(__('Leave empty to use an excerpt of the translated content.')) ?>"><?= h((string)($translation['meta_description'] ?? '')) ?></textarea>
-        </div>
-        <div class="ct-field">
-          <label for="ct-status"><?= __('Status') ?></label>
-          <select id="ct-status" name="status">
-            <option value="published"<?= ($translation['status'] ?? 'published') === 'published' ? ' selected' : '' ?>><?= __('Published') ?></option>
-            <option value="draft"<?= ($translation['status'] ?? 'published') === 'draft' ? ' selected' : '' ?>><?= __('Draft') ?></option>
-          </select>
-        </div>
-        <?php if ($supportsFeatured): ?>
-        <fieldset class="ct-featured-panel">
-          <legend><?= __('Localized featured media') ?></legend>
-          <p class="muted"><?= __('YouTube remains the first display-image source. This selection is used when no valid YouTube thumbnail is present.') ?></p>
-          <label><input type="radio" name="featured_mode" value="inherit"<?= $featuredMode === 'inherit' ? ' checked' : '' ?>> <?= __('Inherit source thumbnail') ?></label>
-          <label><input type="radio" name="featured_mode" value="media"<?= $featuredMode === 'media' ? ' checked' : '' ?>> <?= __('Choose media for this locale') ?></label>
-          <label><input type="radio" name="featured_mode" value="none"<?= $featuredMode === 'none' ? ' checked' : '' ?>> <?= __('No thumbnail') ?></label>
-          <input type="hidden" id="ct-featured-media-id" name="featured_media_id" value="<?= $featuredId ?: '' ?>">
-          <div class="ct-featured-preview<?= $featuredUrl ? '' : ' is-empty' ?>" id="ct-featured-preview">
-            <?php if ($featuredUrl): ?><img src="<?= h($featuredUrl) ?>" alt=""><?php endif; ?>
-            <span><?= h($featuredUrl ? $featuredLabel : __('No image selected')) ?></span>
-          </div>
-          <button type="button" class="btn" id="ct-featured-choose"><?= __('Open media picker') ?></button>
-          <p id="ct-featured-warning" class="ct-featured-warning"<?= $featuredCompatible ? ' hidden' : '' ?>><?= __('This media is unavailable, private, or deleted for the selected locale. It may remain in a draft but cannot be published.') ?></p>
-          <label class="ct-check"><input type="checkbox" name="featured_alt_override_enabled" value="1"<?= $featuredSelection && $featuredSelection['alt_override'] !== null ? ' checked' : '' ?>> <?= __('Override alt text at this use site') ?></label>
-          <input type="text" name="featured_alt_override" value="<?= h((string)($featuredSelection['alt_override'] ?? '')) ?>" maxlength="4096">
-          <label class="ct-check"><input type="checkbox" name="featured_caption_override_enabled" value="1"<?= $featuredSelection && $featuredSelection['caption_override'] !== null ? ' checked' : '' ?>> <?= __('Override caption at this use site') ?></label>
-          <textarea name="featured_caption_override" rows="2"><?= h((string)($featuredSelection['caption_override'] ?? '')) ?></textarea>
-        </fieldset>
-        <?php endif; ?>
+        <?= content_editor_render_settings($profile, $translation, static function () use (
+            $supportsFeatured, $featuredMode, $featuredId, $featuredUrl, $featuredLabel, $featuredCompatible, $featuredSelection
+        ) { ?>
+            <?php if ($supportsFeatured): ?>
+            <fieldset class="ct-featured-panel">
+              <legend><?= __('Localized featured media') ?></legend>
+              <p class="muted"><?= __('YouTube remains the first display-image source. This selection is used when no valid YouTube thumbnail is present.') ?></p>
+              <label><input type="radio" name="featured_mode" value="inherit"<?= $featuredMode === 'inherit' ? ' checked' : '' ?>> <?= __('Inherit source thumbnail') ?></label>
+              <label><input type="radio" name="featured_mode" value="media"<?= $featuredMode === 'media' ? ' checked' : '' ?>> <?= __('Choose media for this locale') ?></label>
+              <label><input type="radio" name="featured_mode" value="none"<?= $featuredMode === 'none' ? ' checked' : '' ?>> <?= __('No thumbnail') ?></label>
+              <input type="hidden" id="ct-featured-media-id" name="featured_media_id" value="<?= $featuredId ?: '' ?>">
+              <div class="ct-featured-preview<?= $featuredUrl ? '' : ' is-empty' ?>" id="ct-featured-preview">
+                <?php if ($featuredUrl): ?><img src="<?= h($featuredUrl) ?>" alt=""><?php endif; ?>
+                <span><?= h($featuredUrl ? $featuredLabel : __('No image selected')) ?></span>
+              </div>
+              <button type="button" class="btn" id="ct-featured-choose"><?= __('Open media picker') ?></button>
+              <p id="ct-featured-warning" class="ct-featured-warning"<?= $featuredCompatible ? ' hidden' : '' ?>><?= __('This media is unavailable, private, or deleted for the selected locale. It may remain in a draft but cannot be published.') ?></p>
+              <label class="ct-check"><input type="checkbox" name="featured_alt_override_enabled" value="1"<?= $featuredSelection && $featuredSelection['alt_override'] !== null ? ' checked' : '' ?>> <?= __('Override alt text at this use site') ?></label>
+              <input type="text" name="featured_alt_override" value="<?= h((string)($featuredSelection['alt_override'] ?? '')) ?>" maxlength="4096">
+              <label class="ct-check"><input type="checkbox" name="featured_caption_override_enabled" value="1"<?= $featuredSelection && $featuredSelection['caption_override'] !== null ? ' checked' : '' ?>> <?= __('Override caption at this use site') ?></label>
+              <textarea name="featured_caption_override" rows="2"><?= h((string)($featuredSelection['caption_override'] ?? '')) ?></textarea>
+            </fieldset>
+            <?php endif; ?>
+        <?php }) ?>
+
         <div class="ct-field">
           <?= content_editor_render_mount([
               'id' => 'ct-content-editor',
               'name' => 'content',
               'mode_name' => 'ct_editor_mode',
+              'modes' => $profile['modes'],
               'value' => (string)$translation['content'],
               'initial_mode' => $post['type'] === 'theme' ? 'codemirror' : 'quill',
               'direction' => $isRtl ? 'rtl' : 'ltr',
@@ -217,9 +221,23 @@ $aiEndpoint = $base . '/?page=admin/tools/jyavani-ai/generate&action=generate';
           ]) ?>
         </div>
 
+        <?= content_editor_render_publish_row($profile, $translation['status'], $canPublish ? ['draft', 'published'] : ['draft']) ?>
+
+        <?php if ($canChangeDates): ?>
+        <?= content_editor_render_dates($profile, $translation) ?>
+        <?php elseif ($translationRow !== null): ?>
+        <div class="ct-content-dates ct-content-dates--readonly">
+          <div><span class="field-label"><?= __('Created At') ?></span><span class="field-note"><?= h($translationCreatedAt) ?></span></div>
+          <div><span class="field-label"><?= __('Updated At') ?></span><span class="field-note"><?= h($translationUpdatedAt) ?></span></div>
+        </div>
+        <?php endif; ?>
+
+        <?= content_editor_render_meta($profile, (string)($translation['meta_description'] ?? '')) ?>
+
         <div class="ct-actions">
-          <button type="submit" class="btn btn-primary"><?= __('Save Translation') ?></button>
-          <button type="button" id="ct-delete" class="btn btn-danger"><?= __('Delete Translation') ?></button>
+          <button type="submit" class="adam-button" id="ct-save"><?= __('Save Translation') ?></button>
+          <a class="adam-cancle" href="<?= h($returnUrl) ?>"><?= __('Cancel') ?></a>
+          <button type="button" id="ct-delete" class="btn btn-danger"<?= $translationRow ? '' : ' hidden' ?>><?= __('Delete Translation') ?></button>
         </div>
       </form>
       <?php endif; ?>
@@ -235,6 +253,10 @@ $aiEndpoint = $base . '/?page=admin/tools/jyavani-ai/generate&action=generate';
         <div class="ct-field">
           <label><?= __('Slug') ?></label>
           <div class="ct-readonly"><code><?= h((string)$post['slug']) ?></code></div>
+        </div>
+        <div class="ct-content-dates">
+          <div class="ct-field"><label><?= __('Created At') ?></label><div class="ct-readonly"><?= h((string)($post['created_at'] ?? '')) ?></div></div>
+          <div class="ct-field"><label><?= __('Updated At') ?></label><div class="ct-readonly"><?= h((string)($post['updated_at'] ?? '')) ?></div></div>
         </div>
         <div class="ct-field">
           <label><?= __('Content') ?></label>
@@ -419,31 +441,21 @@ function initContentTranslationEditor(){
   document.addEventListener('media:insert', function(event){ selectFeatured(event.detail); });
   window.addEventListener('message', function(event){ if (event.origin === window.location.origin && event.data?.type === 'media:insert') selectFeatured(event.data.detail); });
 
-  form.addEventListener('submit', async function(e) {
-    e.preventDefault();
-    const submitted = editor.snapshot();
-    const guard = window.ADIWIRA && window.ADIWIRA.unsavedGuard;
-    const guardSnapshot = guard && typeof guard.capture === 'function' ? guard.capture(form) : null;
-    const fd = new FormData(form);
-    fd.set('content', submitted.content);
-    try {
-      const res = await fetch('<?= $saveUrl ?>', { method: 'POST', body: fd, credentials: 'same-origin' });
-      const data = await res.json();
-      if (data.success && data.translation_state) {
-        form.elements.translation_state.value = data.translation_state;
-        editor.markSaved(submitted);
-        if (guard && typeof guard.markSaved === 'function') {
-          guard.markSaved(guardSnapshot, { translation_state: data.translation_state, content: submitted.content }, form);
-        }
-      }
-      notify(data.success ? 'success' : 'error', data.success ? (data.message || '<?= __('Translation saved.') ?>') : (data.error || '<?= __('Save failed.') ?>'));
-    } catch (err) {
-      notify('error', '<?= __('Network error.') ?>');
-    }
+  const modal = document.getElementById('ct-delete-modal');
+  const deleteButton = document.getElementById('ct-delete');
+  let deleting = false;
+  form.addEventListener('submit', event => {
+    if (deleting || modal.style.display === 'flex') event.preventDefault();
+  });
+  const lifecycle = window.JyavaniEditor.mountForm(form, {
+    editor,
+    success: data => data?.success === true && /^[a-f0-9]{64}$/.test(data.translation_state),
+    values: data => ({ translation_state: data.translation_state, slug: data.slug, ...data.dates }),
+    onSaved: () => { deleteButton.hidden = false; }
   });
 
-  const modal = document.getElementById('ct-delete-modal');
   function openModal() {
+    if (lifecycle.isSaving()) return;
     modal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
   }
@@ -453,27 +465,31 @@ function initContentTranslationEditor(){
   }
   modal.addEventListener('click', function(e){ if (e.target === modal) closeModal(); });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeModal(); });
-  document.getElementById('ct-delete').addEventListener('click', openModal);
+  deleteButton.addEventListener('click', openModal);
   document.getElementById('ct-delete-cancel').addEventListener('click', closeModal);
 
   document.getElementById('ct-delete-confirm').addEventListener('click', async function() {
+    if (deleting || lifecycle.isSaving()) return;
+    deleting = true;
     const fd = new FormData();
     fd.set('csrf_token', form.querySelector('[name=csrf_token]').value);
     fd.set('post_id', '<?= $postId ?>');
-     fd.set('locale', '<?= h($locale) ?>');
-     fd.set('translation_state', form.querySelector('[name=translation_state]').value);
+    fd.set('locale', form.elements.locale.value);
+    fd.set('translation_state', form.elements.translation_state.value);
     try {
-      const res = await fetch('<?= $deleteUrl ?>', { method: 'POST', body: fd, credentials: 'same-origin' });
+      const res = await fetch(<?= json_encode($deleteUrl, JSON_HEX_TAG | JSON_HEX_AMP) ?>, { method: 'POST', body: fd, credentials: 'same-origin' });
       const data = await res.json();
       if (data.success) {
         window.location.href = <?= json_encode($returnUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
       } else {
         closeModal();
-        notify('error', data.error || '<?= __('Delete failed.') ?>');
+        notify('error', data.error || <?= json_encode(__('Delete failed.')) ?>);
       }
     } catch (err) {
       closeModal();
-      notify('error', '<?= __('Network error.') ?>');
+      notify('error', <?= json_encode(__('Network error.')) ?>);
+    } finally {
+      deleting = false;
     }
   });
 }
