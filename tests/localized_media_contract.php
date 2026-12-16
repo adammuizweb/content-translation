@@ -53,7 +53,7 @@ $check(str_contains($files['migration'], "ENUM('inherit','text','decorative')")
     'schema and validation preserve explicit alt and availability states');
 $migrationNames = array_map('basename', glob($root . '/migrations/*') ?: []);
 sort($migrationNames);
-$check($migrationNames === ['0001-post-workflows.sql', '0002-migrate-authored-posts.php', '0003-locale-edit-grants.php', '0004-localized-media.php', '0005-localized-media-aliases.php', '0006-post-translation-datetimes.php']
+$check($migrationNames === ['0001-post-workflows.sql', '0002-migrate-authored-posts.php', '0003-locale-edit-grants.php', '0004-localized-media.php', '0005-localized-media-aliases.php', '0006-post-translation-datetimes.php', '0007-contextual-media.php']
     && str_contains($files['migration'], 'return static function (PDO $pdo): void'),
     'localized media is appended as canonical migration 0004 without replacing migration history');
 $check(str_contains($files['media'], 'ct_media_alias_slug')
@@ -125,7 +125,7 @@ $check(str_contains($files['media'], "add_filter('featured_media'")
 $check(str_contains($files['editor'], 'media_picker_query')
     && str_contains($files['editor'], "'content_locale' => \$locale")
     && substr_count($files['editor'], "'selection_mode' => 'review'") >= 2
-    && str_contains($files['editor'], 'featured_alt_override_enabled')
+    && str_contains($files['editor'], 'ct_render_media_usage_editor($locale, $featuredSelection)')
     && str_contains($files['editor'], 'YouTube remains the first display-image source'),
     'post/page editor sends explicit picker context, supports nullable overrides, and states YouTube precedence');
 $check(str_contains($files['editor'], "\$post['type'] === 'page' ? 'page' : 'post'")

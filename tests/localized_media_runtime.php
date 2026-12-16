@@ -46,12 +46,15 @@ function ct_post_source_locale(PDO $pdo, array $post): string { return 'id'; }
 function ct_translation_row_state_token(?array $row): string { return hash('sha256', json_encode($row ?? ['missing' => true])); }
 function ct_current_user_id(): int { return 7; }
 function ct_user_can_workspace(PDO $pdo, ?int $userId = null): bool { return true; }
-function user_can(PDO $pdo, int $userId, string $permission, array $context = []): bool { return true; }
+function user_can(PDO $pdo, int $userId, string $permission, array $context = []): bool {
+    return ($GLOBALS['ct_denied_permission'] ?? null) !== $permission;
+}
 function ct_user_has_locale_edit_grant(PDO $pdo, int $userId, string $locale, bool $lock = false): bool {
     $GLOBALS['ct_test_grants'][] = [$locale, $lock];
     return true;
 }
 require_once dirname(__DIR__) . '/includes/media.php';
+require_once dirname(__DIR__) . '/includes/media-usages.php';
 
 $failures = [];
 $checks = 0;
@@ -68,8 +71,10 @@ $pdo->exec('CREATE TABLE ct_media_available_locales (media_id INTEGER, locale TE
 $pdo->exec('CREATE TABLE ct_media_translations (media_id INTEGER, locale TEXT, title TEXT NULL, alt TEXT NULL, alt_mode TEXT, caption TEXT NULL, credit TEXT NULL, status TEXT, source_fingerprint TEXT, PRIMARY KEY(media_id, locale))');
 $pdo->exec('CREATE TABLE ct_media_aliases (media_id INTEGER, locale TEXT, slug TEXT, created_by INTEGER, updated_by INTEGER, created_at TEXT, updated_at TEXT, PRIMARY KEY(media_id, locale), UNIQUE(locale, slug))');
 $pdo->exec('CREATE TABLE ct_post_featured_media (post_id INTEGER, locale TEXT, role TEXT, mode TEXT, media_id INTEGER NULL, alt_override TEXT NULL, caption_override TEXT NULL, source_fingerprint TEXT, updated_by INTEGER, created_at TEXT, updated_at TEXT, PRIMARY KEY(post_id, locale, role))');
-$pdo->exec('CREATE TABLE posts (id INTEGER PRIMARY KEY, is_deleted INTEGER)');
-$pdo->exec('CREATE TABLE post_translations (post_id INTEGER, locale TEXT, status TEXT)');
+$pdo->exec('CREATE TABLE ct_media_urls (locale TEXT, slug TEXT, media_id INTEGER, PRIMARY KEY(locale,slug))');
+$pdo->exec('CREATE TABLE ct_media_usages (post_id INTEGER, locale TEXT, usage_key TEXT, role TEXT, media_id INTEGER, slug TEXT, title_override TEXT, alt_override TEXT, caption_override TEXT, PRIMARY KEY(post_id,locale,usage_key))');
+$pdo->exec('CREATE TABLE posts (id INTEGER PRIMARY KEY, is_deleted INTEGER, status TEXT DEFAULT \'published\', title TEXT, type TEXT, created_by INTEGER)');
+$pdo->exec('CREATE TABLE post_translations (post_id INTEGER, locale TEXT, status TEXT, title TEXT)');
 $pdo->exec("INSERT INTO media VALUES (1, '/media/one.jpg', 'one.jpg', 'image/jpeg', 'jpg', 1, 10, 10, 'Asli', 'Alt asli', 'Caption asli', 'Credit asli', NULL, NULL, 'public', 'public', 'one.png', 'public', 1, 1, 0)");
 $pdo->exec("INSERT INTO media VALUES (3, '/media/two.jpg', 'two.jpg', 'image/jpeg', 'jpg', 1, 10, 10, 'Original', 'Original alt', '', '', NULL, NULL, 'public', 'public', 'two.png', 'public', 1, 1, 0)");
 $row = media_load_live($pdo, 1);
@@ -79,6 +84,22 @@ $pdo->prepare("INSERT INTO ct_media_translations VALUES (1, 'de', NULL, NULL, 'd
 
 $newRow = media_load_live($pdo, 3);
 $newContext = ['surface' => 'admin.content.translation', 'consumer' => 'post', 'resource_id' => 92, 'field' => 'featured', 'content_locale' => 'de', 'selection_mode' => 'review'];
+ob_start();
+do_action('media_admin_upload_fields', $newContext, $pdo);
+$uploadPane = (string)ob_get_clean();
+$check(str_contains($uploadPane, 'data-media-placement-slug') && !str_contains($uploadPane, 'name="media_extension['),
+    'an editor upload holds the slug locally instead of submitting it as a library change');
+$newMetadata = media_mutation_metadata($pdo, 'create', $newRow, ['media_extension'=>[
+    'content-translation'=>['media_alias_locale'=>'de','media_alias_custom'=>'1','media_alias_slug'=>'draft-only'],
+    'processor'=>['convert'=>'1'],
+]], $newContext);
+$check($newMetadata['content_translation']['profile']['metadata_source_locale'] === 'de'
+    && !isset($newMetadata['content_translation']['alias']) && $newMetadata['extension_input']['processor']['convert']==='1',
+    'even a stale editor upload cannot write a global alias or discard other plugin controls');
+$rejected = false;
+try { media_mutation_metadata($pdo, 'update', $newRow, [], $newContext); } catch (RuntimeException) { $rejected=true; }
+$check($rejected, 'editor placements cannot mutate the shared media row');
+$newContext = ['surface'=>'admin.media.detail','consumer'=>'media-list','content_locale'=>'de'];
 ob_start();
 do_action('media_admin_detail_before_fields', $newRow, media_filter_data($pdo, $newRow, $newContext, true), $newContext, $pdo);
 do_action('media_admin_detail_after_fields', $newRow, media_filter_data($pdo, $newRow, $newContext, true), $newContext, $pdo);
@@ -149,8 +170,8 @@ $changed = $selection;
 $changed['caption_override'] = 'Other';
 $check($state !== ct_translation_editor_state(['id' => 2, 'title' => 'Text'], $changed), 'featured selection participates in optimistic editor state');
 $pdo->exec("UPDATE media SET is_deleted = 0");
-$pdo->exec("INSERT INTO posts VALUES (8, 0)");
-$pdo->exec("INSERT INTO post_translations VALUES (8, 'de', 'published')");
+$pdo->exec("INSERT INTO posts (id,is_deleted) VALUES (8, 0)");
+$pdo->exec("INSERT INTO post_translations (post_id,locale,status) VALUES (8, 'de', 'published')");
 $blocked = false;
 try {
     do_action('resource_lifecycle_before_mutation', ['resource' => 'media', 'operation' => 'purge', 'items' => [['id' => 1]]], new ResourceLifecycleDatabase($pdo));
@@ -224,7 +245,53 @@ $check((ct_media_alias($pdo, 2, 'id')['slug'] ?? '') === 'perpustakaan-kampus'
     && $aliasProjection['url'] === '/id/media/perpustakaan-kampus/'
     && ($aliasProjection['extensions']['content_translation']['permalink'] ?? '') === $aliasProjection['url'],
     'localized media alias keeps one media identity while projecting a language-specific URL');
+$aliasMetadata['content_translation']['alias']['slug'] = 'reading-room';
+do_action('resource_lifecycle_before_commit', [
+    'resource'=>'media', 'operation'=>'update', 'actor_id'=>7,
+    'metadata'=>$aliasMetadata, 'items'=>[['after'=>$newRow]],
+], new ResourceLifecycleDatabase($pdo));
+$check(ct_media_url_owner($pdo,'id','perpustakaan-kampus')===2 && ct_media_url_owner($pdo,'id','reading-room')===2,
+    'renaming the preferred URL retains the previous public alias');
+$place = static fn(string $slug, string $letter): string => '<img src="/id/media/reading-room/" title="Book" alt="'. $letter .'" data-media-id="2" data-media-usage="'.str_repeat($letter,32).'" data-media-slug="'.$slug.'">';
+$first = $place('books','a') . $place('journals','b');
+$second = $place('research','a');
+ct_sync_media_usages($pdo,8,'id',$first,2,['slug'=>'campus','alt'=>'','title'=>'Cover'],7);
+ct_sync_media_usages($pdo,9,'id',$second,0,[],7);
+$projected=ct_project_inline_urls($pdo,8,'id',$first);
+$check(str_contains($projected,'src="/id/media/books/"') && str_contains($projected,'src="/id/media/journals/"')
+    && str_contains(ct_project_inline_urls($pdo,9,'id',$second),'src="/id/media/research/"')
+    && ct_project_inline_urls($pdo,9,'id',$first)===$first && ct_project_inline_urls($pdo,8,'de',$first)===$first,
+    'two placements and a second post share one image without cross-post or cross-language leakage');
+$cover=media_resolve_featured($pdo,['id'=>8,'thumbnail_media_id'=>2],['surface'=>'frontend.single','content_locale'=>'id']);
+$check($cover['url']==='/id/media/campus/' && $cover['title']==='Cover' && $cover['alt']==='' && ct_media_alias($pdo,2,'id')['slug']==='reading-room',
+    'featured override preserves decorative alt and passes Core URL re-validation without changing defaults');
+$collision=false;
+try { ct_reserve_media_url($pdo,1,'id','books'); } catch (InvalidArgumentException) { $collision=true; }
+$check($collision && ct_media_url_owner($pdo,'id','books')===2, 'another image cannot take over an existing URL');
+$GLOBALS['ct_denied_permission']='core.media.update';
+$denied = false;
+try { ct_sync_media_usages($pdo,10,'id',$place('reserved','c'),0,[],7); } catch (InvalidArgumentException) { $denied=true; }
+unset($GLOBALS['ct_denied_permission']);
+$check($denied && ct_media_url_owner($pdo,'id','reserved')===0, 'a reader cannot create a permanent media URL');
+$denied = false;
+try { ct_sync_media_usages($pdo,10,'id',str_replace('media-id="2"','media-id="3"',$place('swapped','c')),0,[],7); } catch (InvalidArgumentException) { $denied=true; }
+$check($denied && ct_media_url_owner($pdo,'id','swapped')===0, 'a forged ID cannot authorize a placement for another image');
+$pdo->exec("UPDATE media SET visibility='private' WHERE id=2");
+$denied = false;
+try { ct_sync_media_usages($pdo,10,'id',$place('private','c'),0,[],7); } catch (InvalidArgumentException) { $denied=true; }
+$pdo->exec("UPDATE media SET visibility='public' WHERE id=2");
+$check($denied && ct_media_url_owner($pdo,'id','private')===0, 'private media is rejected inside the transaction');
+$pdo->exec("INSERT INTO post_translations (post_id,locale,status) VALUES (8, 'id', 'published')");
+$blocked = false;
+try {
+    do_action('resource_lifecycle_before_mutation', ['resource'=>'media','operation'=>'purge','items'=>[['id'=>2]]], new ResourceLifecycleDatabase($pdo));
+} catch (RuntimeException $error) { $blocked = str_contains($error->getMessage(),'published content'); }
+$check($blocked, 'published inline placements protect against permanent purge');
+ct_sync_media_usages($pdo,8,'id','',0,[],7);
+$check(ct_project_inline_urls($pdo,8,'id',$first)===$first && ct_media_url_owner($pdo,'id','books')===2,
+    'removing a placement drops the index entry but preserves links');
 $pdo->rollBack();
+$check(ct_media_url_owner($pdo,'id','books')===0, 'a failed content transaction leaves no alias behind');
 
 $unmanagedAliasRejected = false;
 try {

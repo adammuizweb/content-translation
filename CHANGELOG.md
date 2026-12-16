@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 1.24.0 - 2026-12-16
+
+- Require Jyavani Core 2.3.220 and the PHP DOM extension for placement-aware editing and indexing.
+- Preserve previously issued managed image URLs when the preferred slug changes.
+- Customize inline and featured images per Article, Page and language without duplicating files or editing shared library metadata.
+- Open placement details automatically for a single public upload. Preserve the draft slug across duplicate matches and use the original upload name for editable suggestions.
+- Index identifiable image placements, show authorized uses in media details and protect published uses against permanent deletion.
+- Add a dry-run audit and targeted restoration tool for missing legacy aliases.
+
 ## 1.23.0 - 2026-12-16
 
 - Require Jyavani Core 2.3.219 for tabbed editors, shared save handling and route-scoped assets.

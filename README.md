@@ -8,10 +8,10 @@ search, sitemaps, and `hreflang` output.
 
 ## Requirements
 
-- Jyavani Core 2.3.219 or newer. Update Core first for the route-scoped
-  `content-editor` dependency and its shared form lifecycle.
+- Jyavani Core 2.3.220 or newer. Update Core first for the placement-aware
+  media picker and editors.
 - PHP 8.1 or newer
-- PHP extensions: PDO and JSON
+- PHP extensions: PDO, JSON and DOM
 
 Theme Builder is not required. Theme Manager and Theme Source Editor actions are
 registered directly against Core hooks and remain available independently of
@@ -111,7 +111,10 @@ JavaScript catalogs are not translated automatically.
 
 Localized media reuses one physical file while storing reviewed metadata and
 availability separately for each locale. Optional aliases do not rename or
-duplicate the source file.
+duplicate the source file. In an Article or Page, upload or select an image,
+review its title, alt text, caption and optional slug, then choose **Use image**.
+Edits automatically belong to this placement and language. Use **Edit images
+in this content** to revisit inline images.
 
 - [Theme translation](docs/theme-translation.md)
 - [Localized media](docs/localized-media.md)

@@ -198,6 +198,11 @@ try {
             'dates' => content_editor_date_controls($saved),
         ]);
     } catch (Throwable $error) {
+        if ($error instanceof InvalidArgumentException) {
+            http_response_code(422);
+            echo json_encode(['error' => $error->getMessage()]);
+            return;
+        }
         if ($error->getCode() === 409) {
             http_response_code(409);
             echo json_encode(['error' => __('This translation was changed by another editor. Reload before saving.')]);

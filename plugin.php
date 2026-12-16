@@ -7,6 +7,7 @@ $__ct_dir = __DIR__;
 
 require_once $__ct_dir . '/includes/helpers.php';
 require_once $__ct_dir . '/includes/media.php';
+require_once $__ct_dir . '/includes/media-usages.php';
 require_once $__ct_dir . '/includes/shortcode-presets.php';
 require_once $__ct_dir . '/includes/resource-adapters.php';
 require_once $__ct_dir . '/includes/frontend.php';
@@ -37,7 +38,9 @@ if (function_exists('register_frontend_route') && function_exists('media_serve_p
             header('Location: ' . ct_media_alias_url($defaultLocale, $slug), true, 301);
             return;
         }
-        $stmt = $pdo->prepare('SELECT m.* FROM ct_media_aliases a INNER JOIN media m ON m.id = a.media_id WHERE a.locale = ? AND a.slug = ? AND m.is_deleted = 0 LIMIT 1');
+        $stmt = $pdo->prepare('SELECT m.*, d.media_id AS preferred_id FROM ct_media_urls a INNER JOIN media m ON m.id = a.media_id
+            LEFT JOIN ct_media_aliases d ON d.media_id=a.media_id AND d.locale=a.locale AND d.slug=a.slug
+            WHERE a.locale = ? AND a.slug = ? AND m.is_deleted = 0 LIMIT 1');
         $stmt->execute([$locale, $slug]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || !ct_media_is_available($pdo, (int)$row['id'], $locale)) {
@@ -48,7 +51,7 @@ if (function_exists('register_frontend_route') && function_exists('media_serve_p
             if (!media_serve_public_file($row)) http_response_code(404);
             return;
         }
-        $legacyUrl = ct_media_legacy_alias_redirect_url($row);
+        $legacyUrl = isset($row['preferred_id']) ? ct_media_legacy_alias_redirect_url($row) : null;
         if ($legacyUrl !== null) header('Location: ' . $legacyUrl, true, 301);
         else http_response_code(404);
     }, ['match' => 'prefix', 'methods' => ['GET', 'HEAD'], 'priority' => 10]);
@@ -110,6 +113,8 @@ add_action('plugin_uninstall', function (string $name): void {
         'ct_user_locale_edit_grants',
         'ct_role_locale_edit_grants',
         'ct_post_featured_media',
+        'ct_media_usages',
+        'ct_media_urls',
         'ct_media_aliases',
         'ct_media_translations',
         'ct_media_available_locales',

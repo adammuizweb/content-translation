@@ -184,7 +184,7 @@ $aiEndpoint = $base . '/?page=admin/tools/jyavani-ai/generate&action=generate';
         <input type="hidden" name="translation_state" value="<?= h($supportsFeatured ? ct_translation_editor_state($translationRow, $featuredSelection) : ct_translation_row_state_token($translationRow)) ?>">
 
         <?= content_editor_render_settings($profile, $translation, static function () use (
-            $supportsFeatured, $featuredMode, $featuredId, $featuredUrl, $featuredLabel, $featuredCompatible, $featuredSelection
+            $supportsFeatured, $featuredMode, $featuredId, $featuredUrl, $featuredLabel, $featuredCompatible
         ) { ?>
             <?php if ($supportsFeatured): ?>
             <fieldset class="ct-featured-panel">
@@ -200,14 +200,11 @@ $aiEndpoint = $base . '/?page=admin/tools/jyavani-ai/generate&action=generate';
               </div>
               <button type="button" class="btn" id="ct-featured-choose"><?= __('Open media picker') ?></button>
               <p id="ct-featured-warning" class="ct-featured-warning"<?= $featuredCompatible ? ' hidden' : '' ?>><?= __('This media is unavailable, private, or deleted for the selected locale. It may remain in a draft but cannot be published.') ?></p>
-              <label class="ct-check"><input type="checkbox" name="featured_alt_override_enabled" value="1"<?= $featuredSelection && $featuredSelection['alt_override'] !== null ? ' checked' : '' ?>> <?= __('Override alt text at this use site') ?></label>
-              <input type="text" name="featured_alt_override" value="<?= h((string)($featuredSelection['alt_override'] ?? '')) ?>" maxlength="4096">
-              <label class="ct-check"><input type="checkbox" name="featured_caption_override_enabled" value="1"<?= $featuredSelection && $featuredSelection['caption_override'] !== null ? ' checked' : '' ?>> <?= __('Override caption at this use site') ?></label>
-              <textarea name="featured_caption_override" rows="2"><?= h((string)($featuredSelection['caption_override'] ?? '')) ?></textarea>
             </fieldset>
             <?php endif; ?>
         <?php }) ?>
 
+        <?php if ($supportsFeatured) ct_render_media_usage_editor($locale, $featuredSelection); ?>
         <div class="ct-field">
           <?= content_editor_render_mount([
               'id' => 'ct-content-editor',
@@ -420,6 +417,7 @@ function initContentTranslationEditor(){
     if (context.consumer !== pickerContext.consumer || Number(context.resource_id) !== pickerContext.resource_id
         || context.field !== pickerContext.field || context.content_locale !== pickerContext.content_locale) return;
     form.elements.featured_media_id.value = String(detail.id);
+    form.dispatchEvent(new CustomEvent('jyavani:media:featured', { bubbles: true, detail }));
     form.querySelector('[name="featured_mode"][value="media"]').checked = true;
     const localeAvailable = detail.extensions?.content_translation?.available !== false;
     selectedFeaturedPreview = {
@@ -434,12 +432,10 @@ function initContentTranslationEditor(){
   document.getElementById('ct-featured-choose')?.addEventListener('click', function(){
     const url = <?= json_encode($pickerUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     if (typeof window.openMediaSelector !== 'function') return;
-    window.openMediaSelector({ url: url, maxWidth: '980px' })
+    window.openMediaSelector({ url: url, maxWidth: '980px', form, context: pickerContext })
       .then(selectFeatured)
       .catch(function(error){ console.warn('[content-translation] featured media picker failed', error); notify('error', <?= json_encode(__('Network error.')) ?>); });
   });
-  document.addEventListener('media:insert', function(event){ selectFeatured(event.detail); });
-  window.addEventListener('message', function(event){ if (event.origin === window.location.origin && event.data?.type === 'media:insert') selectFeatured(event.data.detail); });
 
   const modal = document.getElementById('ct-delete-modal');
   const deleteButton = document.getElementById('ct-delete');

@@ -15,7 +15,59 @@ Localized media is available in Content Translation 1.14.0. Content Translation 
 - A nullable translated field inherits the original value. For alt text, `inherit`, translated `text`, and intentionally empty `decorative` are distinct states.
 - Private, trashed, deleted, and locale-incompatible assets are never rendered as localized featured media.
 - Picker data reports `ready`, `source_fallback`, `draft`, `stale`, or `unavailable`, with a localized badge label and human-readable source/target language names.
-- A contextual editor may assign one optional URL slug per language. These aliases return the same locally managed public image with HTTP 200 through Core while retaining the localized request URL; they never rename or duplicate physical media. Private, external, missing, symlink-backed, and otherwise unmanaged media cannot receive new aliases. Existing 1.16.0 aliases for public external or unmanaged URLs retain their prior redirect behavior until removed or replaced.
+- Media Library has one preferred alias per language. Additional placement and historical URLs may identify the same managed public file. Every `(locale, slug)` has one owner. Private, external, missing, symlink-backed, and otherwise unmanaged media cannot receive new aliases. Legacy external redirects apply only while the preferred alias remains active.
+
+## Placement workflow
+
+In Article and Page editors, uploading a single public image opens its placement
+details automatically, even when the upload matches an existing asset. For a
+batch or a gallery selection, first pick the desired image. Choose **Use image**
+to insert the draft. Only saving the content commits the placement and URL.
+Editing a shared default is a separate action in the Media Library.
+
+An optional slug typed before upload stays in the picker, not the library
+mutation. For a batch it belongs to the first file only. A descriptive upload
+name can suggest a title and slug independently of any optimized file name.
+Generic camera names retain the library fallback. Clear the slug to reuse the
+existing URL. Alt text and captions start from the localized projection, not
+filename keywords. Credit stays shared. Upload processors may change bytes or
+format; Core compares the final file hash and access policy before reuse.
+
+Inline metadata is a snapshot in the article body. `data-media-id` identifies
+the file; `data-media-usage` identifies an occurrence within this post and
+language. `data-media-slug` requests a placement URL. The editor keeps a
+working fallback `src` while the new alias is pending. The `post_content`
+filter projects the alias only when post, locale, placement, media ID and
+registered slug match. Themes rendering raw HTML without this filter see the
+fallback. Use **Edit images in this content** to edit a linked occurrence.
+Insert the image again instead of copying an existing placement key.
+
+Migration 0007 seeds `ct_media_urls` from preferred aliases and indexes
+identifiable existing Article/Page placements in `ct_media_usages`. It does
+not infer missing URLs from untrusted HTML. URL-only images without media IDs
+need relinking through the picker. A save replaces the post/locale index in
+the same transaction as the content. New permanent aliases require media
+update permission, workspace access and a locale grant. Saving a draft can
+reserve a URL for a public image; it does not publish the article. Removing
+a placement or changing its slug never reassigns a URL. Trash, visibility,
+availability and managed-file checks still apply on every image request.
+
+## Auditing an older broken link
+
+From the installed CMS root after migration, inspect the relevant media ID
+and language. The example below uses synthetic values:
+
+```sh
+php plugins/content-translation/tools/media-audit.php --media=42 --locale=id
+php plugins/content-translation/tools/media-audit.php --media=42 --locale=id --restore=campus-library
+```
+
+The second command is also a dry run. Verify the exact published placements,
+image, current preferred alias and missing owner. After backup and approval,
+repeat the second command with `--apply`. The tool rejects conflicting owners,
+ambiguous IDs and unavailable files. It adds an alias and missing usage index
+entries only. Verify both URLs return the same file and the article still
+has its intended alt text. Repeating an exact restoration is idempotent.
 
 ## Featured media
 
@@ -37,6 +89,6 @@ An alternate media translation can be marked for deletion in that shared panel. 
 
 Core's `media_mutation_response` filter is used to append refreshed profile and active-translation optimistic tokens to the refreshed `media` response. The detail form consumes those tokens from `media:updated`, allowing repeated saves without accepting stale writes. This requires the upcoming Core response/filter contract described above; persistence remains in Core's existing transaction and authorization lifecycle.
 
-Export format version 8 contains media profiles, selected availability locales, media translations, localized media aliases, localized featured selections, and diagnostic Core media identity. No importer is provided.
+Export format version 8 contains media profiles, selected availability locales, media translations, preferred aliases, the URL registry, usage index, localized featured selections, and diagnostic Core media identity. No importer is provided.
 
 Localized-media hooks and post columns remain inactive when the Core media contract is unavailable. The manifest requires Jyavani Core 2.3.122 or newer.

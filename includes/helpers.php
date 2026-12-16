@@ -6,7 +6,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/workflow-migration.php';
 
 function ct_current_user_id(): int {
-    return function_exists('current_user_id') ? (int)current_user_id() : (int)($_SESSION['user_id'] ?? 0);
+    // Gallery fragments release their session lock before rendering. Reopening
+    // it after output has started can lose the authenticated picker context.
+    if (isset($_SESSION['user_id'])) return (int)$_SESSION['user_id'];
+    return function_exists('current_user_id') ? (int)current_user_id() : 0;
 }
 
 function ct_user_can_workspace(PDO $pdo, ?int $userId = null): bool {
@@ -831,6 +834,8 @@ if (!function_exists('ct_ensure_schema')) {
                 'media_available_locales' => 'SELECT * FROM ct_media_available_locales ORDER BY media_id, locale',
                 'media_translations' => 'SELECT mt.*, m.url AS media_url, m.filename AS media_filename, m.storage_disk AS media_storage_disk, m.storage_path AS media_storage_identity FROM ct_media_translations mt INNER JOIN media m ON m.id = mt.media_id ORDER BY mt.media_id, mt.locale',
                 'media_aliases' => 'SELECT a.*, m.url AS media_url, m.filename AS media_filename, m.storage_disk AS media_storage_disk, m.storage_path AS media_storage_identity FROM ct_media_aliases a INNER JOIN media m ON m.id = a.media_id ORDER BY a.media_id, a.locale',
+                'media_urls' => 'SELECT * FROM ct_media_urls ORDER BY locale, slug',
+                'media_usages' => 'SELECT * FROM ct_media_usages ORDER BY post_id, locale, usage_key',
                 'localized_featured_media' => 'SELECT f.*, m.url AS media_url, m.filename AS media_filename, m.storage_disk AS media_storage_disk, m.storage_path AS media_storage_identity FROM ct_post_featured_media f LEFT JOIN media m ON m.id = f.media_id ORDER BY f.post_id, f.locale, f.role',
             ];
         }
@@ -977,6 +982,14 @@ if (!function_exists('ct_ensure_schema')) {
             }
             if (!ct_save_translation($pdo, $postId, $locale, $data, $actorId)) throw new RuntimeException('Translation save failed.');
             if ($featured !== null) ct_save_featured_selection($pdo, $postId, $locale, $featured, $actorId);
+            if ($featured !== null) {
+                $id = match ($featured['mode']) {
+                    'media' => (int)$featured['mediaId'],
+                    'inherit' => (int)($sourcePost['thumbnail_media_id'] ?? 0),
+                    default => 0,
+                };
+                ct_sync_media_usages($pdo, $postId, $locale, (string)$data['content'], $id, $featured, $actorId);
+            }
 
             $savedStmt = $pdo->prepare('SELECT * FROM post_translations WHERE post_id = ? AND locale = ? LIMIT 1');
             $savedStmt->execute([$postId, $locale]);
@@ -1052,6 +1065,7 @@ if (!function_exists('ct_ensure_schema')) {
             $ok = $stmt->execute([$postId, $locale]);
             $featured = $pdo->prepare("DELETE FROM ct_post_featured_media WHERE post_id = ? AND locale = ?");
             $featured->execute([$postId, $locale]);
+            $pdo->prepare('DELETE FROM ct_media_usages WHERE post_id = ? AND locale = ?')->execute([$postId, $locale]);
             $meta = $pdo->prepare("DELETE FROM ct_theme_section_translation_meta WHERE post_id = ? AND locale = ?");
             $meta->execute([$postId, $locale]);
             if ($ok && !ct_recompute_post_effective_status($pdo, $postId)) {

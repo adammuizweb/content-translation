@@ -11,7 +11,7 @@ function ct_localized_media_supported(): bool {
 }
 
 function ct_localized_media_state_exists(PDO $pdo): bool {
-    $count = $pdo->query('SELECT (SELECT COUNT(*) FROM ct_media_profiles) + (SELECT COUNT(*) FROM ct_media_translations) + (SELECT COUNT(*) FROM ct_media_aliases) + (SELECT COUNT(*) FROM ct_post_featured_media)')->fetchColumn();
+    $count = $pdo->query('SELECT (SELECT COUNT(*) FROM ct_media_profiles) + (SELECT COUNT(*) FROM ct_media_translations) + (SELECT COUNT(*) FROM ct_media_aliases) + (SELECT COUNT(*) FROM ct_post_featured_media) + (SELECT COUNT(*) FROM ct_media_urls) + (SELECT COUNT(*) FROM ct_media_usages WHERE slug IS NOT NULL OR role = \'featured\')')->fetchColumn();
     return (int)$count > 0;
 }
 
@@ -21,13 +21,13 @@ function ct_ensure_media_schema(PDO $pdo): void {
     if (isset($done[$key])) return;
     $driver = (string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
     if ($driver === 'sqlite') {
-        $probe = $pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('ct_media_profiles','ct_media_available_locales','ct_media_translations','ct_media_aliases','ct_post_featured_media')");
+        $probe = $pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('ct_media_profiles','ct_media_available_locales','ct_media_translations','ct_media_aliases','ct_post_featured_media','ct_media_urls','ct_media_usages')");
     } elseif ($driver === 'mysql') {
-        $probe = $pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('ct_media_profiles','ct_media_available_locales','ct_media_translations','ct_media_aliases','ct_post_featured_media')");
+        $probe = $pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('ct_media_profiles','ct_media_available_locales','ct_media_translations','ct_media_aliases','ct_post_featured_media','ct_media_urls','ct_media_usages')");
     } else {
         throw new RuntimeException('Localized media schema is unavailable.');
     }
-    if ((int)$probe->fetchColumn() !== 5) throw new RuntimeException('Localized media schema is unavailable.');
+    if ((int)$probe->fetchColumn() !== 7) throw new RuntimeException('Localized media schema is unavailable.');
     $done[$key] = true;
 }
 
@@ -46,11 +46,19 @@ function ct_media_locale_label(string $locale): string {
 function ct_media_translation_context(PDO $pdo, array $context): ?string {
     $surface = (string)($context['surface'] ?? '');
     $contextual = $surface === 'admin.content.translation'
+        || ($surface === 'admin.content.editor' && ($context['selection_mode'] ?? '') === 'review')
         || $surface === 'admin.media.list'
         || ($surface === 'admin.media.detail' && ($context['consumer'] ?? '') === 'media-list');
     if (!$contextual) return null;
     $locale = trim((string)($context['content_locale'] ?? ''));
     return ct_media_locale_is_valid($pdo, $locale) ? $locale : null;
+}
+
+function ct_media_placement_picker(array $context): bool {
+    return ($context['selection_mode'] ?? '') === 'review'
+        && in_array($context['surface'] ?? '', ['admin.content.editor', 'admin.content.translation'], true)
+        && in_array($context['consumer'] ?? '', ['post', 'page'], true)
+        && in_array($context['field'] ?? '', ['featured', 'content'], true);
 }
 
 function ct_media_source_fingerprint(array $row): string {
@@ -220,14 +228,16 @@ function ct_lock_media_extension_state(PDO $pdo, int $mediaId, array $translatio
 function ct_featured_selection(PDO $pdo, int $postId, string $locale, string $role = 'featured', bool $lock = false): ?array {
     ct_ensure_media_schema($pdo);
     $suffix = $lock && $pdo->inTransaction() && in_array((string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME), ['mysql', 'pgsql'], true) ? ' FOR UPDATE' : '';
-    $stmt = $pdo->prepare('SELECT * FROM ct_post_featured_media WHERE post_id = ? AND locale = ? AND role = ? LIMIT 1' . $suffix);
+    $stmt = $pdo->prepare('SELECT f.*, u.title_override, u.slug AS usage_slug FROM ct_post_featured_media f
+        LEFT JOIN ct_media_usages u ON u.post_id=f.post_id AND u.locale=f.locale AND u.usage_key=f.role
+        WHERE f.post_id = ? AND f.locale = ? AND f.role = ? LIMIT 1' . $suffix);
     $stmt->execute([$postId, $locale, $role]);
     return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 }
 
 function ct_featured_selection_state(?array $row): string {
     $state = $row === null ? ['missing' => true] : array_intersect_key($row, array_flip([
-        'post_id', 'locale', 'role', 'mode', 'media_id', 'alt_override', 'caption_override',
+        'post_id', 'locale', 'role', 'mode', 'media_id', 'alt_override', 'caption_override', 'title_override', 'usage_slug',
         'source_fingerprint', 'updated_by', 'created_at', 'updated_at',
     ]));
     return hash('sha256', json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
@@ -240,7 +250,11 @@ function ct_translation_editor_state(?array $translation, ?array $selection): st
 function ct_media_public_row(PDO $pdo, int $mediaId, string $locale, bool $lock = false): ?array {
     if (!function_exists('media_load_live') || !function_exists('media_client_url')) return null;
     $row = media_load_live($pdo, $mediaId, $lock);
-    if (!$row || media_client_url($row, false) === null || !ct_media_is_available($pdo, $mediaId, $locale)) return null;
+    if (!$row || media_client_url($row, false) === null) return null;
+    if ($lock && $pdo->inTransaction()) {
+        $state = ct_lock_media_extension_state($pdo, $mediaId, []);
+        if (($state['profile']['availability_policy'] ?? 'all') !== 'all' && !in_array($locale, $state['available_locales'], true)) return null;
+    } elseif (!ct_media_is_available($pdo, $mediaId, $locale)) return null;
     return $row;
 }
 
@@ -249,15 +263,10 @@ function ct_featured_candidate_from_input(PDO $pdo, array $input, string $locale
     if (!in_array($mode, ['inherit', 'media', 'none'], true)) throw new InvalidArgumentException('Invalid localized featured media mode.');
     $mediaId = $mode === 'media' ? (int)($input['featured_media_id'] ?? 0) : null;
     if ($mode === 'media' && $mediaId <= 0) throw new InvalidArgumentException('Choose media for the localized thumbnail.');
-    $alt = array_key_exists('featured_alt_override', $input) && !empty($input['featured_alt_override_enabled'])
-        ? (string)$input['featured_alt_override'] : null;
-    $caption = array_key_exists('featured_caption_override', $input) && !empty($input['featured_caption_override_enabled'])
-        ? (string)$input['featured_caption_override'] : null;
-    if (strlen((string)$alt) > 4096 || strlen((string)$caption) > 65536) throw new InvalidArgumentException('Localized media overrides are too long.');
     if ($status === 'published' && $mode === 'media' && ct_media_public_row($pdo, (int)$mediaId, $locale) === null) {
         throw new InvalidArgumentException('Published translations require available public media.');
     }
-    return compact('mode', 'mediaId', 'alt', 'caption') + ['source_fingerprint' => ct_featured_source_fingerprint($post)];
+    return compact('mode', 'mediaId') + ['source_fingerprint' => ct_featured_source_fingerprint($post)] + ct_media_featured_fields($input);
 }
 
 function ct_save_featured_selection(PDO $pdo, int $postId, string $locale, array $candidate, int $actorId): void {
@@ -346,6 +355,10 @@ function ct_media_mutation_payload(PDO $pdo, array $fields, array $context, arra
 }
 
 if (ct_localized_media_supported()) {
+add_filter('media_picker_placement_only', static function (bool $only, array $context): bool {
+    return $only || ct_media_placement_picker($context);
+});
+
 add_filter('media_admin_list_context', function (array $context, int $actorId, PDO $pdo): array {
     if (($context['surface'] ?? '') !== 'admin.media.list' || !ct_user_can_workspace($pdo, $actorId)) return $context;
     $locale = trim((string)($context['content_locale'] ?? ''));
@@ -383,6 +396,12 @@ add_filter('media_mutation_metadata', function (array $metadata, string $operati
     $context = (array)($metadata['context'] ?? []);
     $contextLocale = ct_media_translation_context($pdo, $context);
     $fields = $metadata['extension_input']['content-translation'] ?? null;
+    if (ct_media_placement_picker($context)) {
+        // The picker can create a source profile, never edit library data or
+        // reserve a placement URL before the article transaction.
+        if ($operation !== 'create' || $contextLocale === null) throw new RuntimeException('Invalid media placement operation.');
+        $fields = [];
+    }
     if (!is_array($fields)) {
         if ($contextLocale === null) return $metadata;
         $fields = [];
@@ -431,7 +450,7 @@ add_filter('media_mutation_metadata', function (array $metadata, string $operati
     }
     if (($payload['alias']['operation'] ?? null) === 'save') {
         $suffix = $pdo->inTransaction() && in_array((string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME), ['mysql', 'pgsql'], true) ? ' FOR UPDATE' : '';
-        $owner = $pdo->prepare('SELECT media_id FROM ct_media_aliases WHERE locale = ? AND slug = ? AND media_id <> ? LIMIT 1' . $suffix);
+        $owner = $pdo->prepare('SELECT media_id FROM ct_media_urls WHERE locale = ? AND slug = ? AND media_id <> ? LIMIT 1' . $suffix);
         $owner->execute([$payload['alias']['locale'], $payload['alias']['slug'], (int)($row['id'] ?? 0)]);
         if ($owner->fetchColumn()) throw new RuntimeException('This media URL slug is already in use for that language.');
     }
@@ -481,6 +500,7 @@ add_action('resource_lifecycle_before_commit', function (array $event, ResourceL
     if (is_array($payload['alias'] ?? null) && $payload['alias']['operation'] === 'delete') {
         $database->prepare('DELETE FROM ct_media_aliases WHERE media_id = ? AND locale = ?')->execute([$mediaId, $payload['alias']['locale']]);
     } elseif (is_array($payload['alias'] ?? null)) {
+        ct_reserve_media_url($database, $mediaId, $payload['alias']['locale'], $payload['alias']['slug']);
         $aliasSql = (string)$database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
             ? "INSERT INTO ct_media_aliases (media_id, locale, slug, created_by, updated_by) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(media_id, locale) DO UPDATE SET slug = excluded.slug, updated_by = excluded.updated_by"
@@ -551,6 +571,14 @@ add_filter('media_data', function (array $data, array $row, array $context, PDO 
         'metadata_source_language' => $profile ? ct_media_locale_label((string)$profile['metadata_source_locale']) : null,
     ];
     $alias = ct_media_alias($pdo, $mediaId, $locale);
+    if (ct_media_placement_picker($context)) {
+        $data['extensions']['content_translation']['can_alias'] = $available
+            && user_can($pdo, ct_current_user_id(), 'core.media.update', ['owner_id' => (int)($row['user_id'] ?? 0)])
+            && media_public_file_descriptor($row) !== null;
+    }
+    // A source thumbnail is validated against the storage URL by Core. Its
+    // public localized URL is resolved only when rendering the owning post.
+    if (($context['surface'] ?? '') === 'admin.content.editor' && ($context['field'] ?? '') === 'featured') $alias = null;
     if ($available && $alias && (media_public_file_descriptor($row) !== null || ct_media_legacy_alias_redirect_url($row) !== null)) {
         $data['url'] = ct_media_alias_url($locale, (string)$alias['slug']);
         $data['extensions']['content_translation']['slug'] = (string)$alias['slug'];
@@ -591,6 +619,11 @@ add_action('resource_lifecycle_before_mutation', function (array $event, Resourc
     if (($event['resource'] ?? '') !== 'media' || ($event['operation'] ?? '') !== 'purge') return;
     foreach ($event['items'] as $item) {
         $mediaId = (int)($item['id'] ?? 0);
+        $used = $database->prepare('SELECT 1 FROM ct_media_usages u JOIN posts p ON p.id=u.post_id AND p.is_deleted=0
+            LEFT JOIN post_translations t ON t.post_id=u.post_id AND t.locale=u.locale
+            WHERE u.media_id=? AND ((u.locale=? AND p.status=\'published\') OR t.status=\'published\') LIMIT 1');
+        $used->execute([$mediaId,content_default_locale()]);
+        if ($used->fetchColumn()) throw new RuntimeException(__('Media is used in published content.'));
         $block = $database->prepare("SELECT 1 FROM ct_post_featured_media f
             INNER JOIN post_translations pt ON pt.post_id = f.post_id AND pt.locale = f.locale AND pt.status = 'published'
             INNER JOIN posts p ON p.id = f.post_id AND p.is_deleted = 0
@@ -614,6 +647,13 @@ function ct_render_media_profile_fields(array $context, PDO $pdo, ?array $row = 
     $sourceLocale = (string)($profile['metadata_source_locale'] ?? $contextLocale ?? content_default_locale());
     $requiredLocale = $contextLocale ?? $sourceLocale;
     if (!ct_user_has_locale_edit_grant($pdo, ct_current_user_id(), $requiredLocale)) return;
+    if (ct_media_placement_picker($context)) {
+        if ($mediaId === 0) {
+            echo '<label class="ct-media-fields">' . htmlspecialchars(__('Image URL slug (optional)'), ENT_QUOTES)
+                . '<input type="text" data-media-placement-slug maxlength="191" autocomplete="off" placeholder="campus-library"></label>';
+        }
+        return;
+    }
     $editableProfileLocales = array_values(array_filter(ct_content_locales($pdo), fn(string $locale): bool => ct_user_has_locale_edit_grant($pdo, ct_current_user_id(), $locale)));
     $policy = (string)($profile['availability_policy'] ?? 'all');
     $selected = $mediaId > 0 ? ct_media_available_locales($pdo, $mediaId) : [];
@@ -672,7 +712,7 @@ function ct_render_media_profile_fields(array $context, PDO $pdo, ?array $row = 
 add_action('media_admin_upload_fields', function (array $context, PDO $pdo): void { ct_render_media_profile_fields($context, $pdo); }, 10, 2);
 add_action('media_admin_detail_before_fields', function (array $row, array $data, array $context, PDO $pdo): void { ct_render_media_profile_fields($context, $pdo, $row); }, 10, 4);
 add_action('media_admin_detail_after_fields', function (array $row, array $data, array $context, PDO $pdo): void {
-    if (!ct_user_can_workspace($pdo)) return;
+    if (ct_media_placement_picker($context) || !ct_user_can_workspace($pdo)) return;
     $contextLocale = ct_media_translation_context($pdo, $context);
     $profile = ct_media_profile($pdo, (int)$row['id']);
     $sourceLocale = (string)($profile['metadata_source_locale'] ?? $contextLocale ?? content_default_locale());
