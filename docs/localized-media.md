@@ -39,7 +39,10 @@ language. `data-media-slug` requests a placement URL. The editor keeps a
 working fallback `src` while the new alias is pending. The `post_content`
 filter projects the alias only when post, locale, placement, media ID and
 registered slug match. Themes rendering raw HTML without this filter see the
-fallback. Use **Edit images in this content** to edit a linked occurrence.
+fallback. Click a linked image in the rich editor, or put the cursor in its
+CodeMirror tag and choose **Edit image** (Alt+Enter). The same Core picker
+edits a featured image from its thumbnail preview. Editing inherited metadata
+keeps inheritance enabled. Removing an inline image affects only that occurrence.
 Insert the image again instead of copying an existing placement key.
 
 Migration 0007 seeds `ct_media_urls` from preferred aliases and indexes
@@ -83,7 +86,7 @@ Core's YouTube thumbnail remains first in display-image precedence. Localized fe
 
 Trash retains localized media data and restore resumes it. Permanent purge is blocked while a published localized representation actively selects the media; otherwise safe draft/orphan selections and all plugin-owned media metadata are removed in the Core purge transaction.
 
-The standalone Media Library keeps full source-language reclassification and availability controls. From a Content Translation picker, the metadata pane is locked to the validated content locale, names that language, shows the original metadata language read-only, and omits source reclassification and broad availability controls. One physical file serves all languages; only metadata is localized, and files are not renamed.
+The standalone Media Library keeps full source-language reclassification and availability controls. The Core placement pane is scoped to the content language and includes the optional URL slug via `media_placement_fields`. One physical file serves all languages; only metadata is localized, and files are not renamed.
 
 An alternate media translation can be marked for deletion in that shared panel. The deletion is checked against its optimistic token and is applied only when the CSRF-protected Core metadata form is saved; Core metadata is never deleted.
 

@@ -1,31 +1,6 @@
 /* Content Translation — admin styles */
 
-.ct-placement-dialog {
-  width: min(94vw, 32rem);
-  max-height: 90dvh;
-  padding: 1.25rem;
-  border: 1px solid #8885;
-  border-radius: 12px;
-  color: CanvasText;
-  background: Canvas;
-  box-sizing: border-box;
-}
-.ct-placement-dialog::backdrop { background: rgb(0 0 0 / .5); }
-.ct-placement-dialog h3 { margin: 0; }
-.ct-placement-dialog img { width: 100%; height: clamp(4rem, 16dvh, 9rem); object-fit: contain; }
-.ct-placement-dialog form, .ct-placement-dialog fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
-.ct-placement-dialog fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-.ct-placement-dialog output { overflow-wrap: anywhere; font-size: .85rem; opacity: .8; }
-.ct-placement-dialog footer { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: flex-end; }
-.ct-placement-dialog input[type=text], .ct-placement-dialog textarea, .ct-usage-fields [data-ct-featured-field] {
-  display: block; box-sizing: border-box; width: 100%; padding: .45rem;
-  color: inherit; background: transparent; border: 1px solid #8888; border-radius: 5px;
-}
-.ct-placement-dialog textarea { resize: vertical; font: inherit; }
-.ct-usage-fields { margin-block: .7rem; }
-.ct-usage-fields summary { cursor: pointer; font-weight: 600; }
-.ct-usage-fields[data-ct-inline] button { white-space: normal; overflow-wrap: anywhere; margin: .4rem .4rem 0 0; }
-.ct-usage-fields label { display: block; margin-top: .6rem; }
+.ct-featured-preview img[data-media-id] { cursor: pointer; }
 
 .ct-admin { max-width: 1200px; }
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.25.0 - 2026-12-16
+
+- Require Jyavani Core 2.3.221 for the shared placement editor. Keep localized slugs, captions and inherited thumbnails scoped to the current language.
+- Edit inline and featured image metadata directly from the image or the CodeMirror cursor in the Core media picker. Remove the separate placement dialog and permanent editor panels.
+
 ## 1.24.0 - 2026-12-16
 
 - Require Jyavani Core 2.3.220 and the PHP DOM extension for placement-aware editing and indexing.

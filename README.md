@@ -8,8 +8,8 @@ search, sitemaps, and `hreflang` output.
 
 ## Requirements
 
-- Jyavani Core 2.3.220 or newer. Update Core first for the placement-aware
-  media picker and editors.
+- Jyavani Core 2.3.221 or newer. Update Core first for the `media_placement_fields`
+  picker hook and contextual editor actions.
 - PHP 8.1 or newer
 - PHP extensions: PDO, JSON and DOM
 
@@ -113,8 +113,9 @@ Localized media reuses one physical file while storing reviewed metadata and
 availability separately for each locale. Optional aliases do not rename or
 duplicate the source file. In an Article or Page, upload or select an image,
 review its title, alt text, caption and optional slug, then choose **Use image**.
-Edits automatically belong to this placement and language. Use **Edit images
-in this content** to revisit inline images.
+Edits automatically belong to this placement and language. Click an image in
+the rich editor or a thumbnail preview to edit it again. In CodeMirror, place
+the cursor in its image tag and choose **Edit image** or press Alt+Enter.
 
 - [Theme translation](docs/theme-translation.md)
 - [Localized media](docs/localized-media.md)

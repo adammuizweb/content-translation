@@ -227,37 +227,27 @@ add_action('content_editor_after', static function (array $context,array $post,P
 }, 10, 3);
 
 function ct_render_media_usage_editor(string $locale, ?array $usage): void {
-    $fields=['slug'=>__('Image URL slug'),'title'=>__('Title'),'alt'=>__('Alt text'),'caption'=>__('Caption')];
-    $esc=static fn(string $s):string => htmlspecialchars($s,ENT_QUOTES,'UTF-8');
+    $esc = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     ?>
-    <input type="hidden" name="ct_usage_locale" value="<?= $esc($locale) ?>">
-    <details class="ct-usage-fields" data-ct-inline>
-      <summary><?= $esc(__('Edit images in this content')) ?></summary>
-      <div data-empty="<?= $esc(__('No linked images in this content.')) ?>" data-conflict="<?= $esc(__('Content changed. Reopen the image options.')) ?>"></div>
-    </details>
-    <details class="ct-usage-fields">
-      <summary><?= $esc(__('Featured image for this content only')) ?> · <?= $esc(ct_media_locale_label($locale)) ?></summary>
-      <?php foreach ($fields as $name=>$label):
+    <div hidden data-featured-placement data-unavailable="<?= $esc(__('This media is not available for the content language.')) ?>">
+      <input type="hidden" name="ct_usage_locale" value="<?= $esc($locale) ?>">
+      <?php foreach (['slug','title','alt','caption'] as $name):
           $value = $name === 'slug' ? ($usage['usage_slug'] ?? $usage['slug'] ?? null) : ($usage[$name.'_override'] ?? null); ?>
-          <input type="hidden" name="featured_<?= $name ?>_override_enabled" value="<?= $value !== null ? '1' : '0' ?>">
-          <label><?= $esc($label) ?>
-            <?php if ($name==='caption'): ?><textarea data-ct-featured-field name="featured_caption_override" rows="2"><?= $esc((string)$value) ?></textarea>
-            <?php else: ?><input data-ct-featured-field type="text" name="featured_<?= $name ?>_override" value="<?= $esc((string)$value) ?>" <?= $name==='slug'?'maxlength="191"':'' ?>><?php endif; ?>
-          </label>
+          <input name="featured_<?= $name ?>_override_enabled" value="<?= $value !== null ? '1' : '0' ?>">
+          <textarea name="featured_<?= $name ?>_override"><?= $esc((string)$value) ?></textarea>
       <?php endforeach; ?>
-    </details>
-    <template data-ct-placement data-base="<?= $esc(ct_media_alias_url($locale,'')) ?>" data-unavailable="<?= $esc(__('This media is not available for the content language.')) ?>">
-      <h3><?= $esc(__('Image details')) ?> · <?= $esc(ct_media_locale_label($locale)) ?></h3>
-      <img alt="">
-      <fieldset>
-        <?php foreach ($fields as $name=>$label): ?>
-          <label><?= $esc($name==='slug' ? __('Image URL slug (optional)') : $label) ?>
-          <?php if ($name==='caption'): ?><textarea name="caption" rows="2"></textarea>
-          <?php else: ?><input type="text" name="<?= $name ?>" <?= $name==='slug'?'maxlength="191" autocomplete="off"':'' ?>><?php endif; ?></label>
-          <?php if ($name==='slug'): ?><output></output><?php endif; ?>
-        <?php endforeach; ?>
-      </fieldset>
-      <footer><button type="button" class="btn"><?= $esc(__('Cancel')) ?></button><button type="submit" class="btn btn-primary"><?= $esc(__('Use image')) ?></button></footer>
-    </template>
+    </div>
     <?php
 }
+
+add_action('media_placement_fields', static function (array $context, PDO $pdo): void {
+    $locale = ct_media_translation_context($pdo, $context);
+    if (!$locale || !ct_media_placement_picker($context) || !ct_user_can_workspace($pdo)
+        || !ct_user_has_locale_edit_grant($pdo, ct_current_user_id(), $locale)) return;
+    ?>
+    <label><?= htmlspecialchars(__('Image URL slug (optional)'), ENT_QUOTES) ?>
+      <input name="ct_slug" type="text" maxlength="191" autocomplete="off" data-base="<?= htmlspecialchars(ct_media_alias_url($locale, ''), ENT_QUOTES) ?>">
+    </label>
+    <output data-ct-url></output>
+    <?php
+}, 10, 2);

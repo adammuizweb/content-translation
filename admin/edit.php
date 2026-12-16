@@ -198,6 +198,7 @@ $aiEndpoint = $base . '/?page=admin/tools/jyavani-ai/generate&action=generate';
                 <?php if ($featuredUrl): ?><img src="<?= h($featuredUrl) ?>" alt=""><?php endif; ?>
                 <span><?= h($featuredUrl ? $featuredLabel : __('No image selected')) ?></span>
               </div>
+              <button type="button" class="btn" id="ct-featured-edit" hidden><?= __('Edit image') ?></button>
               <button type="button" class="btn" id="ct-featured-choose"><?= __('Open media picker') ?></button>
               <p id="ct-featured-warning" class="ct-featured-warning"<?= $featuredCompatible ? ' hidden' : '' ?>><?= __('This media is unavailable, private, or deleted for the selected locale. It may remain in a draft but cannot be published.') ?></p>
             </fieldset>
@@ -281,7 +282,7 @@ function initContentTranslationEditor(){
   const form = document.getElementById('ct-form');
   const pickerContext = <?= json_encode(['surface' => 'admin.content.translation', 'consumer' => $mediaConsumer, 'resource_id' => $postId, 'field' => 'featured', 'content_locale' => $locale, 'selection_mode' => 'review'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   const inlinePickerContext = <?= json_encode(['surface' => 'admin.content.translation', 'consumer' => $mediaConsumer, 'resource_id' => $postId, 'field' => 'content', 'content_locale' => $locale, 'selection_mode' => 'review'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-  const inheritedFeaturedPreview = <?= json_encode(['url' => $inheritedFeaturedUrl, 'label' => $inheritedFeaturedUrl ? __('Source thumbnail') : ''], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  const inheritedFeaturedPreview = <?= json_encode(['id' => $inheritedFeaturedUrl === ($sourceFeatured['url'] ?? null) ? (int)($sourceFeatured['id'] ?? 0) : 0, 'url' => $inheritedFeaturedUrl, 'label' => $inheritedFeaturedUrl ? __('Source thumbnail') : ''], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   const emptyFeaturedLabel = <?= json_encode(__('No image selected'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   let selectedFeaturedPreview = <?= json_encode(['url' => $selectedFeaturedUrl, 'label' => $featuredRow ? (string)($featuredRow['filename'] ?? $featuredRow['title'] ?? '') : '', 'compatible' => $featuredCompatible], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   function notify(type, msg) {
@@ -392,6 +393,10 @@ function initContentTranslationEditor(){
     if (!preview) return;
     const mode = form.querySelector('[name="featured_mode"]:checked')?.value || 'inherit';
     const state = mode === 'inherit' ? inheritedFeaturedPreview : (mode === 'media' ? selectedFeaturedPreview : null);
+    const id = mode === 'inherit' ? inheritedFeaturedPreview.id : Number(form.elements.featured_media_id.value);
+    const edit = document.getElementById('ct-featured-edit');
+    edit.hidden = !state?.url || !id || state.compatible === false || !window.JyavaniMediaPlacement;
+    edit.dataset.id = edit.hidden ? '' : String(id);
     let image = preview.querySelector('img');
     if (!state || !state.url) {
       if (image) image.remove();
@@ -404,6 +409,8 @@ function initContentTranslationEditor(){
         preview.prepend(image);
       }
       image.src = state.url;
+      if (edit.hidden) delete image.dataset.mediaId;
+      else image.dataset.mediaId = String(id);
       preview.querySelector('span').textContent = state.label || '';
       preview.classList.remove('is-empty');
     }
@@ -429,6 +436,20 @@ function initContentTranslationEditor(){
   }
   form.querySelectorAll('[name="featured_mode"]').forEach(function(input){ input.addEventListener('change', renderFeaturedPreview); });
   renderFeaturedPreview();
+  const editFeatured = document.getElementById('ct-featured-edit');
+  editFeatured?.addEventListener('click', async () => {
+    const id = editFeatured.dataset.id;
+    if (!id) return;
+    try {
+      const detail = await window.openMediaSelector({ form, context: pickerContext, edit: { id: Number(id) }, maxWidth: '760px' });
+      if (!detail || !form.isConnected || id !== editFeatured.dataset.id || Number(detail.id) !== Number(id)) return;
+      // Edit metadata without converting an inherited selection to an explicit one.
+      form.dispatchEvent(new CustomEvent('jyavani:media:featured', { bubbles: true, detail }));
+    } catch (error) { notify('error', <?= json_encode(__('Media not found')) ?>); }
+  });
+  document.getElementById('ct-featured-preview')?.addEventListener('click', event => {
+    if (event.target.matches('img[data-media-id]')) editFeatured.click();
+  });
   document.getElementById('ct-featured-choose')?.addEventListener('click', function(){
     const url = <?= json_encode($pickerUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     if (typeof window.openMediaSelector !== 'function') return;
