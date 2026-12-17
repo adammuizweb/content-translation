@@ -7,7 +7,7 @@ add_action('media_admin_detail_after_fields', static function (array $row, array
     $id = (int)$row['id'];
     $profile = ct_media_profile($pdo, $id);
     $contextLocale = ct_media_translation_context($pdo, $context);
-    $source = (string)($profile['metadata_source_locale'] ?? $contextLocale ?? content_default_locale());
+    $source = (string)($profile['metadata_source_locale'] ?? content_default_locale());
     $actor = ct_current_user_id();
     if (!ct_user_has_locale_edit_grant($pdo, $actor, $contextLocale ?? $source)) return;
 
@@ -51,8 +51,11 @@ add_action('media_admin_detail_after_fields', static function (array $row, array
         </select>
       </label>
       <input type="hidden" name="ct_translation_operation" value="save">
-      <button type="button" class="btn btn-danger" id="<?= $prefix ?>-delete" data-ct-delete><?= $esc(__('Delete selected translation')) ?></button>
-      <p class="muted" id="<?= $prefix ?>-delete-note" data-ct-delete-note role="status"><?= $esc(__('This affects only the selected translation; original metadata is retained.')) ?></p>
+      <details data-ct-delete-options>
+        <summary><?= $esc(__('Delete selected translation')) ?></summary>
+        <p class="muted" id="<?= $prefix ?>-delete-note" data-ct-delete-note role="status"><?= $esc(__('This affects only the selected translation; original metadata is retained.')) ?></p>
+        <button type="button" class="btn btn-danger" id="<?= $prefix ?>-delete" data-ct-delete><?= $esc(__('Delete selected translation')) ?></button>
+      </details>
     </div>
     <ct-media-detail hidden data-config="<?= $esc(json_encode($config, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)) ?>"></ct-media-detail>
     <?php

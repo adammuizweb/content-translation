@@ -102,6 +102,13 @@ $sourceFeatured = $supportsFeatured && function_exists('media_resolve_featured')
 $sourcePreviewPost = $post;
 $sourcePreviewPost['display_image'] = is_array($sourceFeatured) ? (string)($sourceFeatured['url'] ?? '') : null;
 $inheritedFeaturedUrl = $supportsFeatured && function_exists('media_post_display_url') ? media_post_display_url($sourcePreviewPost) : null;
+$inheritedId = $inheritedFeaturedUrl === ($sourceFeatured['url'] ?? null) ? (int)($sourceFeatured['id'] ?? 0) : 0;
+$legacyId = 0;
+if ($canEdit && $inheritedFeaturedUrl && !$inheritedId && empty($post['thumbnail_media_id'])
+    && $inheritedFeaturedUrl === ($post['thumbnail'] ?? null) && function_exists('media_legacy_thumbnail_id')) {
+    $legacyId = (int)media_legacy_thumbnail_id($pdo, $inheritedFeaturedUrl, ct_current_user_id());
+    if ($legacyId && !ct_media_is_available($pdo, $legacyId, $locale)) $legacyId = 0;
+}
 $featuredUrl = $featuredMode === 'media' ? $selectedFeaturedUrl : ($featuredMode === 'inherit' ? $inheritedFeaturedUrl : null);
 $featuredLabel = $featuredMode === 'media' && $featuredRow
     ? (string)($featuredRow['filename'] ?? $featuredRow['title'] ?? '')
@@ -194,6 +201,7 @@ $aiEndpoint = $base . '/?page=admin/tools/jyavani-ai/generate&action=generate';
               <label><input type="radio" name="featured_mode" value="media"<?= $featuredMode === 'media' ? ' checked' : '' ?>> <?= __('Choose media for this locale') ?></label>
               <label><input type="radio" name="featured_mode" value="none"<?= $featuredMode === 'none' ? ' checked' : '' ?>> <?= __('No thumbnail') ?></label>
               <input type="hidden" id="ct-featured-media-id" name="featured_media_id" value="<?= $featuredId ?: '' ?>">
+              <input type="hidden" name="featured_recovered_id" value="">
               <div class="ct-featured-preview<?= $featuredUrl ? '' : ' is-empty' ?>" id="ct-featured-preview">
                 <?php if ($featuredUrl): ?><img src="<?= h($featuredUrl) ?>" alt=""><?php endif; ?>
                 <span><?= h($featuredUrl ? $featuredLabel : __('No image selected')) ?></span>
@@ -282,7 +290,7 @@ function initContentTranslationEditor(){
   const form = document.getElementById('ct-form');
   const pickerContext = <?= json_encode(['surface' => 'admin.content.translation', 'consumer' => $mediaConsumer, 'resource_id' => $postId, 'field' => 'featured', 'content_locale' => $locale, 'selection_mode' => 'review'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   const inlinePickerContext = <?= json_encode(['surface' => 'admin.content.translation', 'consumer' => $mediaConsumer, 'resource_id' => $postId, 'field' => 'content', 'content_locale' => $locale, 'selection_mode' => 'review'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-  const inheritedFeaturedPreview = <?= json_encode(['id' => $inheritedFeaturedUrl === ($sourceFeatured['url'] ?? null) ? (int)($sourceFeatured['id'] ?? 0) : 0, 'url' => $inheritedFeaturedUrl, 'label' => $inheritedFeaturedUrl ? __('Source thumbnail') : ''], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  const inheritedFeaturedPreview = <?= json_encode(['id' => $inheritedId ?: $legacyId, 'legacy' => $legacyId > 0, 'url' => $inheritedFeaturedUrl, 'label' => $inheritedFeaturedUrl ? __('Source thumbnail') : ''], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   const emptyFeaturedLabel = <?= json_encode(__('No image selected'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   let selectedFeaturedPreview = <?= json_encode(['url' => $selectedFeaturedUrl, 'label' => $featuredRow ? (string)($featuredRow['filename'] ?? $featuredRow['title'] ?? '') : '', 'compatible' => $featuredCompatible], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   function notify(type, msg) {
@@ -424,6 +432,7 @@ function initContentTranslationEditor(){
     if (context.consumer !== pickerContext.consumer || Number(context.resource_id) !== pickerContext.resource_id
         || context.field !== pickerContext.field || context.content_locale !== pickerContext.content_locale) return;
     form.elements.featured_media_id.value = String(detail.id);
+    form.elements.featured_recovered_id.value = '';
     form.dispatchEvent(new CustomEvent('jyavani:media:featured', { bubbles: true, detail }));
     form.querySelector('[name="featured_mode"][value="media"]').checked = true;
     const localeAvailable = detail.extensions?.content_translation?.available !== false;
@@ -444,6 +453,9 @@ function initContentTranslationEditor(){
       const detail = await window.openMediaSelector({ form, context: pickerContext, edit: { id: Number(id) }, maxWidth: '760px' });
       if (!detail || !form.isConnected || id !== editFeatured.dataset.id || Number(detail.id) !== Number(id)) return;
       // Edit metadata without converting an inherited selection to an explicit one.
+      if (inheritedFeaturedPreview.legacy && form.elements.featured_mode.value === 'inherit') {
+        form.elements.featured_recovered_id.value = id;
+      }
       form.dispatchEvent(new CustomEvent('jyavani:media:featured', { bubbles: true, detail }));
     } catch (error) { notify('error', <?= json_encode(__('Media not found')) ?>); }
   });

@@ -188,8 +188,8 @@ $check(str_contains($files['media'], '-source-locale" name="media_extension[cont
     && str_contains($files['detail_js'], 'data.set(name, original[name])'),
     'changing the metadata source synchronizes the language pane without replacing original metadata with a translation draft');
 $check(str_contains($files['media'], 'ct_media_translation_context')
-    && substr_count($files['media'] . $files['detail'], "\$profile['metadata_source_locale'] ?? \$contextLocale ?? content_default_locale()") === 2
-    && str_contains($files['media'], "\$fields['metadata_source_locale'] = \$contextLocale")
+    && str_contains($files['detail'], "\$profile['metadata_source_locale'] ?? content_default_locale()")
+    && str_contains($files['media'], "\$operation === 'create' ? \$contextLocale : content_default_locale()")
     && str_contains($files['media'], "foreach (['metadata_source_locale', 'availability_policy', 'available_locales', 'profile_state'] as \$key) unset"),
     'contextual media rendering and mutation agree on the initial source locale while updates cannot reclassify source or availability');
 $check(str_contains($files['media'], 'pattern="[a-z0-9_\\-]*"')

@@ -20,6 +20,7 @@
     const altMode = field('ct_alt_mode');
     const operation = field('ct_translation_operation');
     const remove = controls.querySelector('[data-ct-delete]');
+    const removal = controls.querySelector('[data-ct-delete-options]');
     const note = controls.querySelector('[data-ct-delete-note]');
     const defaultNote = note.textContent;
     const uiFields = Array.from(controls.querySelectorAll('[name]'));
@@ -104,6 +105,10 @@
       status.value = row.status || 'draft';
       operation.value = row.operation || 'save';
       remove.hidden = isSource || row.state === emptyState;
+      if (removal) {
+        removal.hidden = remove.hidden;
+        removal.open = operation.value === 'delete';
+      }
       remove.disabled = operation.value === 'delete';
       note.textContent = remove.disabled ? config.pendingDelete : defaultNote;
     }
@@ -188,7 +193,10 @@
         }
       } else {
         translations[locale].state = tokens.translation_state;
-        if (current === locale) remove.hidden = false;
+        if (current === locale) {
+          remove.hidden = false;
+          if (removal) removal.hidden = false;
+        }
       }
     }
     if (form.dataset.mediaDetail === 'library') on(form, 'jyavani:media:saved', saved);

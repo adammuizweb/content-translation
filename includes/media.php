@@ -228,7 +228,7 @@ function ct_lock_media_extension_state(PDO $pdo, int $mediaId, array $translatio
 function ct_featured_selection(PDO $pdo, int $postId, string $locale, string $role = 'featured', bool $lock = false): ?array {
     ct_ensure_media_schema($pdo);
     $suffix = $lock && $pdo->inTransaction() && in_array((string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME), ['mysql', 'pgsql'], true) ? ' FOR UPDATE' : '';
-    $stmt = $pdo->prepare('SELECT f.*, u.title_override, u.slug AS usage_slug FROM ct_post_featured_media f
+    $stmt = $pdo->prepare('SELECT f.*, u.title_override, u.slug AS usage_slug, u.media_id AS usage_media_id FROM ct_post_featured_media f
         LEFT JOIN ct_media_usages u ON u.post_id=f.post_id AND u.locale=f.locale AND u.usage_key=f.role
         WHERE f.post_id = ? AND f.locale = ? AND f.role = ? LIMIT 1' . $suffix);
     $stmt->execute([$postId, $locale, $role]);
@@ -237,7 +237,7 @@ function ct_featured_selection(PDO $pdo, int $postId, string $locale, string $ro
 
 function ct_featured_selection_state(?array $row): string {
     $state = $row === null ? ['missing' => true] : array_intersect_key($row, array_flip([
-        'post_id', 'locale', 'role', 'mode', 'media_id', 'alt_override', 'caption_override', 'title_override', 'usage_slug',
+        'post_id', 'locale', 'role', 'mode', 'media_id', 'alt_override', 'caption_override', 'title_override', 'usage_slug', 'usage_media_id',
         'source_fingerprint', 'updated_by', 'created_at', 'updated_at',
     ]));
     return hash('sha256', json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
@@ -266,7 +266,28 @@ function ct_featured_candidate_from_input(PDO $pdo, array $input, string $locale
     if ($status === 'published' && $mode === 'media' && ct_media_public_row($pdo, (int)$mediaId, $locale) === null) {
         throw new InvalidArgumentException('Published translations require available public media.');
     }
-    return compact('mode', 'mediaId') + ['source_fingerprint' => ct_featured_source_fingerprint($post)] + ct_media_featured_fields($input);
+    $recoveredId = 0;
+    if ($mode === 'inherit' && ($input['featured_recovered_id'] ?? '') !== '') {
+        $recoveredId = filter_var($input['featured_recovered_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$recoveredId) throw new InvalidArgumentException('Invalid image metadata.');
+    }
+    return compact('mode', 'mediaId', 'recoveredId') + ['source_fingerprint' => ct_featured_source_fingerprint($post)] + ct_media_featured_fields($input);
+}
+
+// Resolve the locked source again. Translation saves must not write to the source post.
+function ct_inherited_thumbnail_id(PDO $pdo, array $post, array $featured, ?array $previous, int $actor): int {
+    $sourceId = (int)($post['thumbnail_media_id'] ?? 0);
+    $expected = (int)($featured['recoveredId'] ?? 0);
+    if (!$expected && !$sourceId && ($previous['mode'] ?? '') === 'inherit'
+        && ($previous['usage_slug'] !== null || $previous['title_override'] !== null
+            || $previous['alt_override'] !== null || $previous['caption_override'] !== null)) {
+        $expected = (int)($previous['usage_media_id'] ?? 0);
+    }
+    if (!$expected) return $sourceId;
+    $actual = $sourceId ?: (function_exists('media_legacy_thumbnail_id')
+        ? media_legacy_thumbnail_id($pdo, (string)($post['thumbnail'] ?? ''), $actor, true) : null);
+    if ($expected !== $actual) throw new RuntimeException('Inherited thumbnail changed.', 409);
+    return $actual;
 }
 
 function ct_save_featured_selection(PDO $pdo, int $postId, string $locale, array $candidate, int $actorId): void {
@@ -414,16 +435,19 @@ add_filter('media_mutation_metadata', function (array $metadata, string $operati
     if ($contextLocale !== null) {
         $contextProfile = $operation === 'create' ? null : ct_media_profile($pdo, (int)($row['id'] ?? 0));
         if ($operation === 'create' || $contextProfile === null) {
-            $fields['metadata_source_locale'] = $contextLocale;
+            // Existing, unclassified images predate localization. Viewing one in
+            // another language must not reclassify its original metadata.
+            $fields['metadata_source_locale'] = $operation === 'create' ? $contextLocale : content_default_locale();
             $fields['availability_policy'] = 'all';
             $fields['available_locales'] = [];
             $fields['profile_state'] = ct_media_profile_state(null, []);
         } else {
             foreach (['metadata_source_locale', 'availability_policy', 'available_locales', 'profile_state'] as $key) unset($fields[$key]);
-            if ((string)$contextProfile['metadata_source_locale'] !== $contextLocale) {
-                $metadata['core_fields'] = [];
-                foreach (['title', 'alt', 'caption', 'credit'] as $field) $metadata['core_fields'][$field] = (string)($row[$field] ?? '');
-            }
+        }
+        $source = $contextProfile['metadata_source_locale'] ?? $fields['metadata_source_locale'];
+        if ($operation === 'update' && $source !== $contextLocale) {
+            $metadata['core_fields'] = [];
+            foreach (['title', 'alt', 'caption', 'credit'] as $field) $metadata['core_fields'][$field] = (string)($row[$field] ?? '');
         }
     }
     $lockedState = null;
@@ -572,6 +596,23 @@ add_filter('media_data', function (array $data, array $row, array $context, PDO 
     ];
     $alias = ct_media_alias($pdo, $mediaId, $locale);
     if (ct_media_placement_picker($context)) {
+        $sourceLocale = (string)($profile['metadata_source_locale'] ?? content_default_locale());
+        $data['extensions']['content_translation']['metadata_source_locale'] = $sourceLocale;
+        $data['extensions']['content_translation']['metadata_source_language'] = ct_media_locale_label($sourceLocale);
+        if ($available && $sourceLocale !== $locale && ct_user_can_workspace($pdo)
+            && ct_user_has_locale_edit_grant($pdo, ct_current_user_id(), $locale)) {
+            $translated = [];
+            if ($state === 'ready' && $translation) {
+                foreach (['title', 'caption'] as $key) if ($translation[$key] !== null) $translated[] = $key;
+                if ($translation['alt_mode'] !== 'inherit') $translated[] = 'alt';
+            }
+            $data['extensions']['content_translation']['translated'] = $translated;
+            // Compare legacy HTML to the source only inside the authorized editor.
+            // Never send unpublished or stale translation text to the picker.
+            if ($context['field'] === 'content') {
+                $data['extensions']['content_translation']['original'] = array_intersect_key($row, array_flip(['title','alt','caption']));
+            }
+        }
         $data['extensions']['content_translation']['can_alias'] = $available
             && user_can($pdo, ct_current_user_id(), 'core.media.update', ['owner_id' => (int)($row['user_id'] ?? 0)])
             && media_public_file_descriptor($row) !== null;
@@ -607,6 +648,15 @@ add_filter('featured_media', function ($featured, array $post, array $context, P
     $selection = ct_featured_selection($pdo, (int)($post['id'] ?? 0), $locale);
     if (!$selection || (string)$selection['mode'] === 'inherit') {
         $inheritedId = is_array($featured) ? (int)($featured['id'] ?? 0) : 0;
+        // Only a saved local placement can project metadata on a URL-only source.
+        if (!$inheritedId && is_array($featured) && empty($post['thumbnail_media_id']) && !empty($selection['usage_media_id'])
+            && function_exists('media_unique_local_image') && ($featured['url'] ?? null) === ($post['thumbnail'] ?? '')) {
+            $row = media_unique_local_image($pdo, $featured['url']);
+            if ($row && (int)$row['id'] === (int)$selection['usage_media_id'] && media_thumbnail_file_matches($row, $featured['url'])) {
+                if (!ct_media_is_available($pdo, (int)$row['id'], $locale)) return null;
+                return media_filter_data($pdo, $row, $context, false);
+            }
+        }
         return $inheritedId > 0 && !ct_media_is_available($pdo, $inheritedId, $locale) ? null : $featured;
     }
     if ((string)$selection['mode'] === 'none') return null;
@@ -647,7 +697,7 @@ function ct_render_media_profile_fields(array $context, PDO $pdo, ?array $row = 
     $mediaId = (int)($row['id'] ?? 0);
     $profile = $mediaId > 0 ? ct_media_profile($pdo, $mediaId) : null;
     $contextLocale = ct_media_translation_context($pdo, $context);
-    $sourceLocale = (string)($profile['metadata_source_locale'] ?? $contextLocale ?? content_default_locale());
+    $sourceLocale = (string)($profile['metadata_source_locale'] ?? ($mediaId ? content_default_locale() : ($contextLocale ?? content_default_locale())));
     $requiredLocale = $contextLocale ?? $sourceLocale;
     if (!ct_user_has_locale_edit_grant($pdo, ct_current_user_id(), $requiredLocale)) return;
     $editableProfileLocales = array_values(array_filter(ct_content_locales($pdo), fn(string $locale): bool => ct_user_has_locale_edit_grant($pdo, ct_current_user_id(), $locale)));
@@ -662,19 +712,21 @@ function ct_render_media_profile_fields(array $context, PDO $pdo, ?array $row = 
         $aliasSlugId = $controlId . '-alias-slug';
         if ($profile === null) {
             echo '<input type="hidden" name="media_extension[content-translation][profile_state]" value="' . ct_media_profile_state(null, []) . '" data-unsaved-guard-ignore>';
-            echo '<input type="hidden" name="media_extension[content-translation][metadata_source_locale]" value="' . htmlspecialchars($contextLocale, ENT_QUOTES) . '">';
+            echo '<input type="hidden" name="media_extension[content-translation][metadata_source_locale]" value="' . htmlspecialchars($sourceLocale, ENT_QUOTES) . '">';
             echo '<input type="hidden" name="media_extension[content-translation][availability_policy]" value="all">';
         }
+        if ($mediaId) echo '<details><summary>' . htmlspecialchars(__('Metadata language'), ENT_QUOTES) . ' · ' . htmlspecialchars(ct_media_locale_label($contextLocale), ENT_QUOTES) . '</summary>';
         echo '<div class="ct-media-profile-grid"><div><strong>' . htmlspecialchars(__('Metadata language'), ENT_QUOTES) . '</strong><div class="ct-readonly">' . htmlspecialchars(ct_media_locale_label($contextLocale), ENT_QUOTES) . '</div></div>';
         echo '<div><strong>' . htmlspecialchars(__('Original metadata language'), ENT_QUOTES) . '</strong><div class="ct-readonly">' . htmlspecialchars(ct_media_locale_label($sourceLocale), ENT_QUOTES) . '</div></div></div>';
         echo '<p class="muted">' . htmlspecialchars($mediaId > 0
             ? __('This pane is locked to the content language. One media file can serve every language; translate only its metadata here.')
             : __('Add the original metadata in this content language. One uploaded file can serve every language.'), ENT_QUOTES) . '</p>';
+        if ($mediaId) echo '</details>';
         echo '<input type="hidden" name="media_extension[content-translation][media_alias_locale]" value="' . htmlspecialchars($contextLocale, ENT_QUOTES) . '">';
         echo '<input type="hidden" name="media_extension[content-translation][media_alias_state]" value="' . ct_media_alias_state($alias) . '" data-unsaved-guard-ignore>';
         echo '<label class="ct-check" for="' . $aliasToggleId . '"><input id="' . $aliasToggleId . '" type="checkbox" name="media_extension[content-translation][media_alias_custom]" value="1"' . ($customAlias ? ' checked' : '') . '> ' . htmlspecialchars(__('Use custom image URL slug'), ENT_QUOTES) . '</label>';
         echo '<label for="' . $aliasSlugId . '">' . htmlspecialchars(__('Image URL slug'), ENT_QUOTES) . '<input id="' . $aliasSlugId . '" type="text" name="media_extension[content-translation][media_alias_slug]" value="' . htmlspecialchars((string)($alias['slug'] ?? ''), ENT_QUOTES) . '" maxlength="191" pattern="[a-z0-9_\-]*" placeholder="campus-library"' . ($customAlias ? '' : ' disabled') . '></label>';
-        echo '<p class="muted">' . htmlspecialchars(__('Disabled uses the original image URL. Enabled creates a language-specific URL for the same media file.'), ENT_QUOTES) . '</p>';
+        if (!$mediaId) echo '<p class="muted">' . htmlspecialchars(__('Disabled uses the original image URL. Enabled creates a language-specific URL for the same media file.'), ENT_QUOTES) . '</p>';
         if (!$mediaId) echo '<script>(function(){var toggle=document.getElementById(' . json_encode($aliasToggleId) . '),slug=document.getElementById(' . json_encode($aliasSlugId) . ');if(!toggle||!slug)return;function sync(){slug.disabled=!toggle.checked;if(toggle.checked)slug.focus()}toggle.addEventListener("change",sync);sync()})()</script>';
         if ($mediaId > 0) echo '<div class="ct-media-metadata-slot" id="ct-media-translation-' . $mediaId . '-slot"></div>';
         echo '</fieldset>';

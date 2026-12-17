@@ -83,7 +83,7 @@ function ct_sync_media_usages(PDO $pdo, int $postId, string $locale, string $htm
     foreach ($items as $key=>$item) {
         $id = $item['id'];
         $slug = (string)($item['slug'] ?? '');
-        $custom = $slug !== '' || ($item['role']==='featured' && isset($item['title']));
+        $custom = $slug !== '' || ($item['role']==='featured' && (isset($item['title']) || isset($item['alt']) || isset($item['caption'])));
         if (!array_key_exists($id, $rows)) $rows[$id] = ct_media_public_row($pdo, $id, $locale, true);
         $row = $rows[$id];
         if (!$row) {
@@ -237,7 +237,7 @@ add_action('content_editor_after', static function (array $context,array $post,P
 function ct_render_media_usage_editor(string $locale, ?array $usage): void {
     $esc = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     ?>
-    <div hidden data-featured-placement data-unavailable="<?= $esc(__('This media is not available for the content language.')) ?>">
+    <div hidden data-featured-placement data-media-id="<?= (int)($usage['usage_media_id'] ?? $usage['media_id'] ?? 0) ?>" data-unavailable="<?= $esc(__('This media is not available for the content language.')) ?>">
       <input type="hidden" name="ct_usage_locale" value="<?= $esc($locale) ?>">
       <?php foreach (['slug','title','alt','caption'] as $name):
           $value = $name === 'slug' ? ($usage['usage_slug'] ?? $usage['slug'] ?? null) : ($usage[$name.'_override'] ?? null); ?>
@@ -253,7 +253,8 @@ add_action('media_placement_fields', static function (array $context, PDO $pdo):
     if (!$locale || !ct_media_placement_picker($context) || !ct_user_can_workspace($pdo)
         || !ct_user_has_locale_edit_grant($pdo, ct_current_user_id(), $locale)) return;
     ?>
-    <label><?= htmlspecialchars(__('Image URL slug (optional)'), ENT_QUOTES) ?>
+    <div hidden role="status" data-ct-origin data-original="<?= htmlspecialchars(__('Using original metadata'), ENT_QUOTES) ?>" data-local="<?= htmlspecialchars(__('This content only'), ENT_QUOTES) ?>" data-filename="<?= htmlspecialchars(__('File name'), ENT_QUOTES) ?>"></div>
+    <label data-media-field="slug"><?= htmlspecialchars(__('Image URL slug (optional)'), ENT_QUOTES) ?>
       <input name="ct_slug" type="text" maxlength="191" autocomplete="off" data-base="<?= htmlspecialchars(rtrim(ct_media_alias_url($locale, ''), '/') . '/', ENT_QUOTES) ?>">
     </label>
     <output data-ct-url></output>

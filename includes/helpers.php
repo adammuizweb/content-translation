@@ -985,7 +985,7 @@ if (!function_exists('ct_ensure_schema')) {
             if ($featured !== null) {
                 $id = match ($featured['mode']) {
                     'media' => (int)$featured['mediaId'],
-                    'inherit' => (int)($sourcePost['thumbnail_media_id'] ?? 0),
+                    'inherit' => ct_inherited_thumbnail_id($pdo, $sourcePost, $featured, $currentFeatured, $actorId),
                     default => 0,
                 };
                 ct_sync_media_usages($pdo, $postId, $locale, (string)$data['content'], $id, $featured, $actorId);

@@ -25,7 +25,10 @@ batch or a gallery selection, first pick the desired image. Choose **Use image**
 to insert the draft. Only saving the content commits the placement and URL.
 Editing a shared default is a separate action in the Media Library.
 
-Upload asks for the file only. Review the suggested slug in **Image details**.
+Upload requires only a file. Check **Create a new copy if this image already exists**
+before choosing files to create independent records for that batch. An explicit
+copy keeps its own file URL unless the author changes the suggested slug, so it
+does not compete for the original image's alias. Review the slug in **Image details**.
 A new descriptive filename suggests a title and slug. For a confirmed duplicate,
 the preferred alias in the current language wins, otherwise the stored name
 without the generated suffix supplies the suggestion. A renamed upload never
@@ -33,6 +36,15 @@ replaces the title of a reused image. Generic camera names retain the library
 fallback. Clear the slug to reuse the existing URL. Alt text and captions start from the localized projection, not
 filename keywords. Credit stays shared. Upload processors may change bytes or
 format; Core compares the final file hash and access policy before reuse.
+
+The editor resolves each field separately: an intentional placement value,
+then the current published library translation, then original metadata. A badge
+identifies fields using the original language. When no language profile exists,
+existing files use the site's content default as their original language. Draft
+and stale translations remain reviewable in the library only. Explicit empty
+alt text stays empty. For legacy images, distinct article text is retained;
+verbatim source copies can be replaced by the published translation on review.
+`data-media-overrides` records which fields were customized on subsequent edits.
 
 Inline metadata is a snapshot in the article body. `data-media-id` identifies
 the file; `data-media-usage` identifies an occurrence within this post and
@@ -83,6 +95,8 @@ has its intended alt text. Repeating an exact restoration is idempotent.
 ## Featured media
 
 Each post or page translation may inherit the source thumbnail, select a stable media ID, or suppress the thumbnail. Optional alt and caption values are use-site overrides, including an explicitly empty override.
+
+When Core can match an inherited URL-only thumbnail to one accessible managed image, the translation editor offers **Edit image**. Saving the translation checks the current source again and stores metadata only for this language. The selection stays inherited and the source post retains its original URL and media ID.
 
 Incompatible media may be retained while the translation is a draft. Publishing validates the selection again under the same transaction locks as the text translation. Text and featured selection share one optimistic editor state and commit or roll back together. Deleting a translation removes its selection in the same transaction.
 

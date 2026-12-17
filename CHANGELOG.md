@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.26.1 - 2026-12-17
+
+- Prefer current, published image translations per field and identify original-language fallbacks. Preserve intentional edits, empty alt text and older captions.
+- Reuse localized metadata and aliases on renamed uploads. Separate copies keep independent file URLs.
+- Support inherited URL-only thumbnails in the shared image details view. Requires Jyavani Core 2.3.224.
+
 ## 1.26.0 - 2026-12-17
 
 - Show localized metadata in both Media Library and Gallery detail forms, including repeat saves and language-specific alt text.

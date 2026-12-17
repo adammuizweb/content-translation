@@ -39,6 +39,7 @@ require_once $core . '/cfg/helpers/asset_lifecycle.php';
 require_once $core . '/cfg/helpers/media_helpers.php';
 
 function content_default_locale(): string { return 'en'; }
+function app_site_origin(?PDO $pdo = null): string { return 'https://example.test'; }
 function content_locale_presets(): array { return ['en' => 'English', 'id' => 'Indonesian', 'de' => 'German']; }
 function __(string $source): string { return $source; }
 function ct_content_locales(PDO $pdo): array { return ['en', 'id', 'de']; }
@@ -109,22 +110,27 @@ do_action('media_admin_detail_before_fields', $newRow, media_filter_data($pdo, $
 do_action('media_admin_detail_after_fields', $newRow, media_filter_data($pdo, $newRow, $newContext, true), $newContext, $pdo);
 $newMediaHtml = (string)ob_get_clean();
 $check(str_contains($newMediaHtml, 'ct-media-translation-3-controls" hidden')
+    && str_contains($newMediaHtml, 'name="media_extension[content-translation][metadata_source_locale]" value="en"')
     && str_contains($newMediaHtml, 'name="media_extension[content-translation][media_alias_custom]"')
     && str_contains($newMediaHtml, 'name="media_extension[content-translation][media_alias_slug]"')
     && str_contains($newMediaHtml, 'placeholder="campus-library" disabled'),
     'first contextual media edit keeps the source pane authoritative and custom URL slug disabled');
 $newFields = [
     'profile_state' => ct_media_profile_state(null, []),
-    'metadata_source_locale' => 'de',
+    'metadata_source_locale' => 'en',
+    'translation_locale' => 'de', 'translation_state' => ct_media_translation_state(null),
+    'title_set'=>'1', 'title'=>'Titel', 'translation_status'=>'published',
     'availability_policy' => 'all',
     'media_alias_locale' => 'de',
     'media_alias_state' => ct_media_alias_state(null),
 ];
 $newMetadata = media_mutation_metadata($pdo, 'update', $newRow, ['media_extension' => ['content-translation' => $newFields]], $newContext);
-$check(($newMetadata['content_translation']['profile']['metadata_source_locale'] ?? null) === 'de'
-    && !isset($newMetadata['content_translation']['translation'])
+$check(($newMetadata['content_translation']['profile']['metadata_source_locale'] ?? null) === 'en'
+    && $newMetadata['core_fields']['title'] === 'Original'
+    && $newMetadata['content_translation']['translation']['locale'] === 'de'
+    && $newMetadata['content_translation']['translation']['title'] === 'Titel'
     && ($newMetadata['content_translation']['alias']['operation'] ?? null) === 'delete',
-    'first contextual media save never submits its source locale as an alternate translation');
+    'first translation on an unclassified existing image keeps the original language and metadata');
 
 $check(ct_localized_media_state_exists($pdo), 'plugin state preflight detects localized media without running schema DDL');
 $check(ct_media_is_available($pdo, 1, 'de'), 'all-locale profile is available');
@@ -169,6 +175,28 @@ $pdo->prepare("INSERT INTO ct_post_featured_media VALUES (8, 'de', 'featured', '
 $check(apply_filters('featured_media', $source, $post, ['content_locale' => 'de'], $pdo) === null, 'none mode suppresses featured media');
 $pdo->exec("UPDATE ct_post_featured_media SET mode = 'inherit'");
 $check(apply_filters('featured_media', $source, $post, ['content_locale' => 'de'], $pdo)['id'] === 1, 'inherit mode preserves Core featured media');
+if (function_exists('media_legacy_thumbnail_id')) {
+    $pdo->beginTransaction();
+    $pdo->exec("UPDATE media SET url='/static/img/one.png' WHERE id=1");
+    $legacy = ['id'=>8, 'thumbnail'=>'https://example.test/static/img/one.png', 'thumbnail_media_id'=>null];
+    $candidate = ct_featured_candidate_from_input($pdo, ['featured_mode'=>'inherit', 'featured_recovered_id'=>'1',
+        'featured_title_override_enabled'=>'1', 'featured_title_override'=>'Titel'], 'de', $legacy, 'draft');
+    $recovered = ct_inherited_thumbnail_id($pdo, $legacy, $candidate, null, 7);
+    ct_sync_media_usages($pdo, 8, 'de', '', $recovered, $candidate, 7);
+    $previous = ct_featured_selection($pdo, 8, 'de');
+    $translated = media_resolve_featured($pdo, $legacy, ['surface'=>'frontend.single', 'content_locale'=>'de']);
+    $check($recovered === 1 && $previous['mode'] === 'inherit' && $previous['media_id'] === null
+        && ct_inherited_thumbnail_id($pdo, $legacy, [], $previous, 7) === 1
+        && $translated['title'] === 'Titel' && $translated['id'] === 1,
+        'localized metadata on a URL-only cover survives subsequent saves without replacing the source selection');
+    $legacy['thumbnail'] = '/static/img/other.png';
+    $stale = false;
+    try { ct_inherited_thumbnail_id($pdo, $legacy, $candidate, $previous, 7); }
+    catch (RuntimeException $e) { $stale = $e->getCode() === 409; }
+    $check($stale && media_resolve_featured($pdo, $legacy, ['surface'=>'frontend.single', 'content_locale'=>'de'])['id'] === null,
+        'a changed source cannot receive metadata from the previous inherited file');
+    $pdo->rollBack();
+}
 $pdo->exec("UPDATE ct_media_available_locales SET locale = 'id'");
 $check(apply_filters('featured_media', $source, $post, ['content_locale' => 'de'], $pdo) === null, 'inherit mode enforces target-locale availability');
 $pdo->exec("UPDATE ct_media_available_locales SET locale = 'de'");
