@@ -27,6 +27,7 @@ add_action('media_admin_detail_after_fields', static function (array $row, array
     }
     $config = [
         'id' => $id, 'source' => $source, 'locale' => $contextLocale, 'labels' => $labels,
+        'sourceValues' => array_intersect_key($row, array_flip(['title', 'alt', 'caption', 'credit'])),
         'translations' => $translations, 'emptyState' => ct_media_translation_state(null),
         'original' => __('Original'), 'pendingDelete' => __('This media translation will be deleted when you save.'),
     ];

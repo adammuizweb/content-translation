@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.26.2 - 2026-12-17
+
+- Explain why an image field uses its original language: the translation is missing, still a draft or needs updating. Hover, focus or tap the language badge for details.
+- Keep original values separate when the Media Library opens with translated fields. Requires Jyavani Core 2.3.225.
+
 ## 1.26.1 - 2026-12-17
 
 - Prefer current, published image translations per field and identify original-language fallbacks. Preserve intentional edits, empty alt text and older captions.

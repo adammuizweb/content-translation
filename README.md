@@ -8,8 +8,8 @@ search, sitemaps, and `hreflang` output.
 
 ## Requirements
 
-- Jyavani Core 2.3.224 or newer. Update Core first for shared image details,
-  per-field edits, legacy thumbnails and the upload copy option.
+- Jyavani Core 2.3.225 or newer. Update Core first for localized Media Library
+  fields and separate Gallery actions for editing and selecting images.
 - PHP 8.1 or newer
 - PHP extensions: PDO, JSON and DOM
 

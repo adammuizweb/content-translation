@@ -30,7 +30,9 @@
     const original = {};
     for (const name of names) {
       const input = field(name);
-      original[name] = input.value;
+      // Core renders the selected language before this element connects. The
+      // original is still needed for inheritance, locale changes and saves.
+      original[name] = config.sourceValues ? (config.sourceValues[name] ?? '') : input.value;
       let group = input.closest('[data-media-field], .mdlib-field');
       if (!group) {
         // Earlier full-page forms have sibling labels instead of field groups.

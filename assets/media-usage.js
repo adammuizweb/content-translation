@@ -20,6 +20,42 @@
   // The bit mask records edits per field, not just that the picker was opened.
   const bits = { title: 1, alt: 2, caption: 4 };
 
+  function fallbackReason(notice, info) {
+    const state = ['draft', 'stale'].includes(info.state) ? info.state : 'missing';
+    let source = info.metadata_source_language || info.metadata_source_locale.toUpperCase();
+    let target = info.locale_name || info.locale.toUpperCase();
+    try {
+      const names = new Intl.DisplayNames(document.documentElement.lang || 'en', { type: 'language', fallback: 'none' });
+      source = names.of(info.metadata_source_locale) || source;
+      target = names.of(info.locale) || target;
+    } catch (_) { /* Keep the server labels for custom locales and older browsers. */ }
+    return notice.dataset[state].replace('{source}', source).replace('{target}', target);
+  }
+
+  function originHint(label, code, reason) {
+    const hint = document.createElement('span');
+    hint.className = 'ct-origin-hint';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ct-field-origin is-original';
+    button.textContent = code;
+    const tip = document.createElement('span');
+    tip.id = `${label.htmlFor}-origin`;
+    tip.setAttribute('role', 'tooltip');
+    tip.textContent = reason;
+    button.setAttribute('aria-describedby', tip.id);
+    button.onclick = () => { button.focus({ preventScroll: true }); hint.classList.remove('is-dismissed'); };
+    button.onfocus = hint.onmouseenter = () => hint.classList.remove('is-dismissed');
+    button.onkeydown = event => {
+      if (event.key !== 'Escape' || hint.classList.contains('is-dismissed')) return;
+      event.stopPropagation();
+      hint.classList.add('is-dismissed');
+    };
+    hint.append(button, tip);
+    label.after(hint);
+    return hint;
+  }
+
   function resolveText(pane, media, edit, featured, suggestion) {
     const info = media.extensions?.content_translation;
     const notice = pane.querySelector('[data-ct-origin]');
@@ -50,27 +86,30 @@
       if (fallback && !localized && (!local || (copied && !marked)) && control.value && !(name === 'title' && suggestion)) inherited.add(name);
     }
     const changed = name => pane.elements[name].value !== initial[name];
-    function update() {
-      let show = false;
-      for (const [name, bit] of Object.entries(bits)) {
-        const local = changed(name) || Boolean(custom & bit);
-        const fromSource = !changed(name) && inherited.has(name);
-        show ||= fromSource;
-        const badge = pane.querySelector(`[data-media-field="${name}"] .ct-field-origin`);
-        if (!badge) continue;
-        badge.hidden = !local && !fromSource;
-        badge.textContent = fromSource ? source.toUpperCase() : notice.dataset.local;
-        badge.classList.toggle('is-original', fromSource);
-      }
-      notice.hidden = !show;
-      notice.textContent = show ? `${notice.dataset.original} · ${info.metadata_source_language || source.toUpperCase()}`
-        + (['stale','draft'].includes(info.state) ? ` · ${info.state_label}` : '') : '';
-    }
+    const reason = inherited.size ? fallbackReason(notice, info) : '';
+    const origins = {};
     for (const name of Object.keys(bits)) {
       const label = pane.querySelector(`[data-media-field="${name}"] label`);
       const badge = document.createElement('span');
       badge.className = 'ct-field-origin';
+      origins[name] = { label: label.textContent.trim(), badge,
+        hint: inherited.has(name) ? originHint(label, source.toUpperCase(), reason) : null };
+      badge.textContent = notice.dataset.local;
       label.append(badge);
+    }
+    function update() {
+      const affected = [];
+      for (const [name, bit] of Object.entries(bits)) {
+        const local = changed(name) || Boolean(custom & bit);
+        const { label, badge, hint } = origins[name];
+        const fromSource = hint && !changed(name);
+        if (fromSource) affected.push(label);
+        if (hint) hint.hidden = !fromSource;
+        badge.hidden = !local || fromSource;
+      }
+      const message = affected.length ? `${affected.join(', ')}: ${reason}` : '';
+      notice.hidden = !message;
+      if (notice.textContent !== message) notice.textContent = message;
     }
     pane.oninput = update;
     update();
@@ -86,7 +125,7 @@
   function configure({ pane, media, draft, edit, editing, url }, featured) {
     const slug = pane.elements.ct_slug;
     if (!slug) return;
-    pane.querySelectorAll('.ct-field-origin').forEach(node => node.remove());
+    pane.querySelectorAll('.ct-origin-hint, .ct-field-origin').forEach(node => node.remove());
     const translation = media.extensions?.content_translation;
     const canAlias = translation?.can_alias === true;
     const upload = media.uploadDraft;

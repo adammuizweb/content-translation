@@ -253,7 +253,12 @@ add_action('media_placement_fields', static function (array $context, PDO $pdo):
     if (!$locale || !ct_media_placement_picker($context) || !ct_user_can_workspace($pdo)
         || !ct_user_has_locale_edit_grant($pdo, ct_current_user_id(), $locale)) return;
     ?>
-    <div hidden role="status" data-ct-origin data-original="<?= htmlspecialchars(__('Using original metadata'), ENT_QUOTES) ?>" data-local="<?= htmlspecialchars(__('This content only'), ENT_QUOTES) ?>" data-filename="<?= htmlspecialchars(__('File name'), ENT_QUOTES) ?>"></div>
+    <div hidden role="status" data-ct-origin
+         data-missing="<?= htmlspecialchars(__('Showing {source} because the {target} translation has not been added yet.'), ENT_QUOTES) ?>"
+         data-draft="<?= htmlspecialchars(__('Showing {source} because the {target} translation is still a draft.'), ENT_QUOTES) ?>"
+         data-stale="<?= htmlspecialchars(__('Showing {source} because the {target} translation needs updating.'), ENT_QUOTES) ?>"
+         data-local="<?= htmlspecialchars(__('This content only'), ENT_QUOTES) ?>"
+         data-filename="<?= htmlspecialchars(__('File name'), ENT_QUOTES) ?>"></div>
     <label data-media-field="slug"><?= htmlspecialchars(__('Image URL slug (optional)'), ENT_QUOTES) ?>
       <input name="ct_slug" type="text" maxlength="191" autocomplete="off" data-base="<?= htmlspecialchars(rtrim(ct_media_alias_url($locale, ''), '/') . '/', ENT_QUOTES) ?>">
     </label>

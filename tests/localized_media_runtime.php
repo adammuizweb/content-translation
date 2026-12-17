@@ -146,6 +146,7 @@ $pdo->rollBack();
 preg_match('/<ct-media-detail hidden data-config="([^"]+)"/', $html, $matches);
 $detail = json_decode(html_entity_decode($matches[1] ?? 'null', ENT_QUOTES, 'UTF-8'), true, 512, JSON_THROW_ON_ERROR);
 $check(($detail['source'] ?? '') === 'id' && ($detail['locale'] ?? '') === 'de'
+    && $detail['sourceValues'] === ['title'=>'Asli', 'alt'=>'Alt asli', 'caption'=>'Caption asli', 'credit'=>'Credit asli']
     && array_keys($detail['translations']) === ['de'] && $detail['translations']['de']['title'] === $localizedTitle
     && $detail['translations']['de']['alt_mode'] === 'decorative' && $detail['translations']['de']['caption'] === ''
     && !str_contains($html, '<test>'), 'a filtered library form receives only the selected translation with intact text and intentional empty values');
