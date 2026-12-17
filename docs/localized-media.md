@@ -23,7 +23,11 @@ In Article and Page editors, uploading a single public image opens its placement
 details automatically, even when the upload matches an existing asset. For a
 batch or a gallery selection, first pick the desired image. Choose **Use image**
 to insert the draft. Only saving the content commits the placement and URL.
-Editing a shared default is a separate action in the Media Library.
+**Save Metadata** is a separate, explicit Library action during upload review
+or Gallery Detail. It updates the active language and its preferred URL without
+inserting the image. Changed translated fields are published; inherited values
+stay inherited. Existing drafts and outdated translations must be reviewed in
+the Media Library first. **Back** discards only unsaved edits.
 
 Upload requires only a file. Check **Create a new copy if this image already exists**
 before choosing files to create independent records for that batch. An explicit

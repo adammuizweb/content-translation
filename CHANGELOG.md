@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.27.0 - 2026-12-17
+
+- Save shared image text and preferred URLs in the active language from upload review and Gallery Detail. Changed translations are published immediately; inherited fields and decorative alt text are preserved.
+- Detect concurrent edits and require Library review for existing draft or outdated translations. Requires Jyavani Core 2.3.226.
+
 ## 1.26.2 - 2026-12-17
 
 - Explain why an image field uses its original language: the translation is missing, still a draft or needs updating. Hover, focus or tap the language badge for details.

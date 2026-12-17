@@ -185,6 +185,14 @@
     }
     event.detail.placement = {
       configure: options => configure(options, context.field === 'featured'),
+      libraryFields: ({ pane, media, placement }) => {
+        const slug = pane.elements.ct_slug;
+        if (!slug || slug.disabled) return {};
+        const preferred = media.extensions?.content_translation?.slug || '';
+        const value = imageSlug(slug.value);
+        if (value === preferred || (!preferred && !placement.slug)) return {};
+        return { 'media_extension[content-translation][slug]': value };
+      },
       validate: media => media.extensions?.content_translation?.available === false ? storage.dataset.unavailable : ''
     };
   });

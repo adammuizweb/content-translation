@@ -104,6 +104,24 @@ $check($newMetadata['content_translation']['profile']['metadata_source_locale'] 
 $rejected = false;
 try { media_mutation_metadata($pdo, 'update', $newRow, [], $newContext); } catch (RuntimeException) { $rejected=true; }
 $check($rejected, 'editor placements cannot mutate the shared media row');
+if (function_exists('media_picker_metadata_revision')) {
+    $pdo->beginTransaction();
+    $revision = media_picker_metadata_revision($pdo, $row, $newContext, 7, 'admin');
+    $input = apply_filters('media_picker_metadata_input', [], ['title'=>'Neuer Titel'], [], $row, $newContext, $pdo);
+    $library = media_mutation_metadata($pdo, 'update', $row, $input, ['surface'=>'admin.media.detail','consumer'=>'media-list','content_locale'=>'de']);
+    $translated = $library['content_translation']['translation'];
+    $check($library['core_fields']['title'] === 'Asli' && $translated['title'] === 'Neuer Titel'
+        && $translated['alt_mode'] === 'decorative' && $translated['caption'] === '' && $translated['credit'] === null,
+        'explicit picker save keeps original text, decorative alt, empty caption and inherited credit');
+    $pdo->exec("UPDATE ct_media_translations SET status='draft' WHERE media_id=1 AND locale='de'");
+    $check(is_string($revision) && media_picker_metadata_revision($pdo, $row, $newContext, 7, 'admin', true) !== $revision,
+        'translation state changes invalidate the picker revision');
+    $rejected = false;
+    try { apply_filters('media_picker_metadata_input', [], ['title'=>'Changed'], [], $row, $newContext, $pdo); }
+    catch (MediaMetadataRejected $error) { $rejected = true; }
+    $check($rejected, 'explicit picker save cannot publish an unseen translation draft');
+    $pdo->rollBack();
+}
 $newContext = ['surface'=>'admin.media.detail','consumer'=>'media-list','content_locale'=>'de'];
 ob_start();
 do_action('media_admin_detail_before_fields', $newRow, media_filter_data($pdo, $newRow, $newContext, true), $newContext, $pdo);

@@ -611,6 +611,7 @@ if (!function_exists('ct_shortcode_preset_override_keys')) {
             'Showing {source} because the {target} translation is still a draft.' => ['Teks bahasa {source} ditampilkan karena terjemahan bahasa {target} masih berupa draf.', 'Der Text wird auf {source} angezeigt, weil die Übersetzung auf {target} noch ein Entwurf ist.'],
             'Showing {source} because the {target} translation needs updating.' => ['Teks bahasa {source} ditampilkan karena terjemahan bahasa {target} perlu diperbarui.', 'Der Text wird auf {source} angezeigt, weil die Übersetzung auf {target} aktualisiert werden muss.'],
             'This content only' => ['Khusus konten ini', 'Nur für diesen Inhalt'],
+            'Review this translation in the Media Library before saving.' => ['Periksa terjemahan ini di Pustaka Media sebelum menyimpan.', 'Prüfen Sie diese Übersetzung vor dem Speichern in der Mediathek.'],
             'File name' => ['Nama file', 'Dateiname'],
             'Draft metadata' => ['Metadata draf', 'Metadatenentwurf'],
             'Stale metadata' => ['Metadata kedaluwarsa', 'Veraltete Metadaten'],

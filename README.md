@@ -8,8 +8,8 @@ search, sitemaps, and `hreflang` output.
 
 ## Requirements
 
-- Jyavani Core 2.3.225 or newer. Update Core first for localized Media Library
-  fields and separate Gallery actions for editing and selecting images.
+- Jyavani Core 2.3.226 or newer. Update Core first for the explicit Save Metadata
+  action in upload review and Gallery Detail.
 - PHP 8.1 or newer
 - PHP extensions: PDO, JSON and DOM
 
